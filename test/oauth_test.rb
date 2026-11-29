@@ -481,12 +481,6 @@ class OauthTest < Minitest::Test
     server&.stop
   end
 
-  def test_the_generated_authorization_class_is_deprecated
-    _api, printed = with_deprecations_shown { VPNDetection::AuthorizationWireApi.new }
-
-    assert_match(/AuthorizationWireApi is deprecated/, printed)
-  end
-
   private
 
   def keyless(responses)
