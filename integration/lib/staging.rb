@@ -213,12 +213,12 @@ module StagingAssertions
     raw = fixture[:raw]
     if raw.key?('is_vpn')
       assert_includes [true, false], raw['is_vpn'], "#{tier}: is_vpn must be a real boolean"
+      assert_equal raw['is_vpn'], fixture[:result].is_vpn, "#{tier}: is_vpn disagrees with the wire"
     else
       assert_equal true, raw['cap_reached'], "#{tier}: is_vpn is absent from a capped answer alone"
       assert_nil fixture[:result].is_vpn, "#{tier}: an absent is_vpn must read nil, never false"
       refute fixture[:result].included?(:is_vpn), "#{tier}: an absent is_vpn must not be included"
     end
-    assert_equal raw['is_vpn'], fixture[:result].is_vpn, "#{tier}: is_vpn disagrees with the wire"
   end
 
   def assert_web(tier, raw)
