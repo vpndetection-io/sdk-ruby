@@ -23,7 +23,7 @@ Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package bri
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status, with no daily or monthly cap, with a key or without one.
+**Lookups need no API key to try**: the free plan answers each address's first lookups of the day without one, with `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), and country-level `location` and `asn` with the AS's country and RPKI status. A free API key answers your organization's first lookups each day with every field, and the basics with no cap: the same, without `is_vpn`. The Data plan answers every field on every lookup.
 
 ```ruby
 require 'vpndetection'
@@ -38,7 +38,7 @@ result.asn['name']          # who runs the announcing network
 
 ### With an API key
 
-A paid plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the four proxy flags as well, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+A paid plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the four proxy flags as well, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include, and a free key answers every field on your organization's first lookups each day. Create a key in the [console](https://app.vpndetection.io), then pass it in:
 
 ```ruby
 client = VPNDetection::Client.new(api_key: ENV['VPNDETECTION_API_KEY'])
@@ -68,13 +68,13 @@ acct.usage.requests    # => 580
 acct.usage.window_end  # => when the allowance resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and on the free plan it counts the trial's lookups answered with every field; it is the same number a lookup is gated on. `hard_limit` is `nil` on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and on the free plan it counts the UTC day's lookups answered with every field; it is the same number a lookup is gated on. `hard_limit` is `nil` on an uncapped plan, which is not the same as zero.
 
 Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does. A value the API adds later to a plan's `tier`, a database's `standing` or `license_type`, a format or a download's `outcome` comes back as the string it served (from 5.16.0), so check for the values you know rather than assuming the list is complete.
 
 ### Is that crawler who it says it is?
 
-Pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free account's trial) the answer says whose agent it names and whether this address bears that out:
+Pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free key's full answers for the day) the answer says whose agent it names and whether this address bears that out:
 
 ```ruby
 result = client.lookup('66.249.66.1', user_agent: request.user_agent)
@@ -83,7 +83,7 @@ result.user_agent  # => {"agent"=>"Googlebot", "kind"=>"bot", "verdict"=>"verifi
 results = client.lookup_batch(ips, user_agents: { '66.249.66.1' => request.user_agent })
 ```
 
-`verdict` is `verified` where the agent's operator vouches for the address, `spoofed` where it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. `my_ip` takes `user_agent:` too. A batch's `user_agents` is keyed by each address as you list it, and an address with no agent, or an empty one, is looked up plainly. An answer with an agent is cached apart from the address's plain answer and from another agent's. Unlimited's answers, a private address's and a lookup that sent none carry no `user_agent` (`nil`).
+`verdict` is `verified` where the agent's operator vouches for the address, `spoofed` where it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. `my_ip` takes `user_agent:` too. A batch's `user_agents` is keyed by each address as you list it, and an address with no agent, or an empty one, is looked up plainly. An answer with an agent is cached apart from the address's plain answer and from another agent's. The basics, a private address's and a lookup that sent none carry no `user_agent` (`nil`).
 
 ### Batch lookup
 
@@ -130,7 +130,7 @@ client = VPNDetection::Client.new(cache_max_size: 50_000, cache_ttl: 6 * 60 * 60
 client_no_cache = VPNDetection::Client.new(cache: false)
 ```
 
-An answer with `trial_expired` or `cap_reached` true is cached for a minute at most, because it can change as soon as the organization's trial, plan or cap does.
+An answer with `trial_expired` or `cap_reached` true is cached for a minute at most, because it can change as soon as the UTC day, the organization's plan or its cap does.
 
 ### Private and reserved addresses
 
@@ -169,7 +169,7 @@ end
 
 `kind` is one of `:bad_request`, `:unauthorized`, `:forbidden`, `:rate_limited`, `:quota_exceeded`, `:server_error` or `:network`.
 
-Note that `:rate_limited` and `:quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded. It waits the `Retry-After` the API sent, or its own backoff from 250 ms when that's past about 24.8 days.
+Note that `:rate_limited` and `:quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. A lookup with no key past its address's lookups for the day is a spent allowance too: it is sent once and raises `:quota_exceeded` with the API's own message, and a free API key answers past it. The library retries rate limits for you, but not if your quota is exceeded. It waits the `Retry-After` the API sent, or its own backoff from 250 ms when that's past about 24.8 days.
 
 ### Timeouts and retries
 
@@ -259,14 +259,17 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-Unlimited leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags, the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag it answers only Tor's and relay's; a free-plan key's answer carries `trial_expired`, true once its trial is spent, and a paid key's carries `cap_reached`, true once its organization's overage cap is reached and the answer has Unlimited's. A field is present when your plan includes it and `nil` when it does not. `nil` means "not in your plan"; `false` means "we checked, and no".
+A lookup with no key, and a free key's past your organization's full answers for the day, leave out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags, the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag answer only Tor's and relay's. A free key's answer carries `trial_expired`, true once the day's full answers are used up, and then leaves out `is_vpn` too; a paid key's carries `cap_reached`, true once its organization's overage cap is reached and the answer has the basics and `is_vpn`. A field is present when the answer carries it and `nil` when it does not. `nil` means "not in this answer"; `false` means "we checked, and no".
 
 ```ruby
 result.hosting?                 # false when absent, for when you only want the flag
-result.included?(:is_hosting)   # false on Unlimited: not in your plan
-result.trial_expired == true    # a free-plan key's trial is spent
+result.included?(:is_hosting)   # false when the answer leaves it out
+result.included?(:is_vpn)       # false on a free key's basics, where vpn? is false too
+result.trial_expired == true    # a free key's answer is the basics
 result.cap_reached == true      # a paid key past its overage cap
 ```
+
+`result.is_vpn` is `nil` when `trial_expired` is true, and `vpn?` reads false then, which means "not in this answer", never "not a VPN".
 
 ## Other Libraries
 

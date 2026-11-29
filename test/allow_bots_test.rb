@@ -129,8 +129,8 @@ class AllowBotsTest < Minitest::Test
     assert_empty warnings
   end
 
-  # A keyless client, or a free key past its trial, is never answered a
-  # verdict: once per process, not once per request.
+  # A keyless client, or a free key past its organization's full answers for the day, is never
+  # answered a verdict: once per process, not once per request.
   def test_a_served_answer_without_a_verdict_warns_once_under_on_missing_field
     @verdict = nil
     warnings = []

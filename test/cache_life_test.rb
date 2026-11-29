@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# A spent trial's or a reached cap's answer ends with the trial's renewal or a
-# raised cap, so it is cached for a minute at most rather than for the client's TTL.
+# A free key's answer past the day's full answers, or a paid key's past its cap, ends with the
+# next UTC day or a raised cap, so it is cached for a minute at most rather than for the client's TTL.
 
 require_relative 'test_helper'
 

@@ -84,12 +84,17 @@ module VPNDetection
       @raw.key?(field.to_s)
     end
 
-    # Whether the address is VPN infrastructure. Every plan includes this.
+    # Whether the address is VPN infrastructure, or nil when the answer does not
+    # carry it. Absent from a free key's answer past its organization's full
+    # answers for the day, when `trial_expired` is true: a nil, or a false from
+    # {#vpn?}, then means "not in this answer", never "not a VPN".
     def is_vpn
       @raw['is_vpn']
     end
 
-    # `is_vpn` with an absent member read as false.
+    # `is_vpn` with an absent member read as false. Where {#included?} says
+    # `:is_vpn` is not in the answer, that false is "not in this answer", never
+    # "not a VPN".
     def vpn?
       @raw['is_vpn'] == true
     end
@@ -430,15 +435,15 @@ module VPNDetection
     # where the agent's operator vouches for this address, `spoofed` where it does
     # not, `unverifiable` for a bot nothing published can confirm, or `not_bot`
     # for a browser, an app or a script. Present only when the lookup sent an
-    # agent and the answer has every field (a paid plan, or the trial); nil on a
-    # bogon, which is answered locally.
+    # agent and the answer has every field (a paid plan, or a free key's full
+    # answers for the day); nil on a bogon, which is answered locally.
     def user_agent
       @raw['user_agent']
     end
 
     # On answers to a key on the free plan only: false while its organization's
-    # trial of every field lasts, true once the answer has Unlimited's; nil on any
-    # other answer.
+    # lookups of the UTC day answer every field, true once those are used up and
+    # the answer has the basics, without `is_vpn`; nil on any other answer.
     def trial_expired
       @raw['trial_expired']
     end
@@ -450,8 +455,8 @@ module VPNDetection
 
     # On answers to a key on a paid plan only: false while the answer has every
     # field, true once its organization's overage cap is reached and the answer
-    # has Unlimited's; nil on any other answer. Lookups answered past the cap are
-    # not billed.
+    # has the basics and `is_vpn`; nil on any other answer. Lookups answered past
+    # the cap are not billed.
     def cap_reached
       @raw['cap_reached']
     end

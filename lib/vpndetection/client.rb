@@ -23,9 +23,12 @@ module VPNDetection
     # Signing a person in with OAuth, which needs no API key at all.
     attr_reader :oauth
 
-    # @param api_key [String, nil] without one a lookup is on Unlimited, the free
-    #   plan: `ip`, `is_vpn`, the Tor and relay members, `is_anycast`, `hostname`,
-    #   `location` and `asn`, with no daily or monthly cap. A batch needs a key on a paid plan. It is trimmed, and a key of blanks alone is no key.
+    # @param api_key [String, nil] without one a lookup is on the free plan, which
+    #   answers each address's first lookups of the day: `ip`, `is_vpn`, the Tor and
+    #   relay members, `is_anycast`, `hostname`, `location` and `asn`. A free key
+    #   answers your organization's first lookups each day with every field, and
+    #   the basics with no cap. A batch needs a key on a paid plan. It is trimmed,
+    #   and a key of blanks alone is no key.
     # @param cache [Boolean] pass false to disable caching.
     # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds; an
     #   answer marked trial_expired or cap_reached stays a minute at most.
@@ -85,9 +88,9 @@ module VPNDetection
     # @param retries [Integer, nil] extra attempts, for THIS call only.
     # @param timeout [Numeric, nil] seconds each attempt may take, for THIS call only.
     # @param user_agent [String, nil] the `User-Agent` of the request you are
-    #   deciding on. With every field (a paid plan, or the trial) the answer then
-    #   carries {Result#user_agent}: the agent it names, and whether this address
-    #   bears that out. An empty one is none. An answer with one is cached apart
+    #   deciding on. With every field (a paid plan, or a free key's full answers
+    #   for the day) the answer then carries {Result#user_agent}: the agent it
+    #   names, and whether this address bears that out. An empty one is none. An answer with one is cached apart
     #   from the address's plain answer and from another agent's. A bogon is still
     #   answered locally, with no `user_agent`.
     # @raise [ArgumentError] for a `user_agent` that is not a String.
@@ -155,7 +158,7 @@ module VPNDetection
     #
     # Usage counts against the ALLOWANCE WINDOW - on a paid plan the
     # anniversary of the subscription, not the calendar month and not the
-    # billing period, and on the free plan its trial's window - and it is the
+    # billing period, and on the free plan the UTC day - and it is the
     # same number a lookup is gated on. It can lag by a few seconds, because
     # requests are counted in memory and flushed in aggregate.
     #
