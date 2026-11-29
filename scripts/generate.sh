@@ -85,22 +85,15 @@ function patch_rails_constant() {
     fi
 }
 
-# The generated OAuth class is public by accident and nothing calls it:
-# client.oauth is the surface. Deprecated for the next major to delete.
-# `category: :deprecated` prints only
-# where the caller has turned deprecation warnings on, which is Ruby's contract.
-function deprecate_authorization_api() {
+# The generated Authorization class is not shipped: nothing calls it, client.oauth is the surface,
+# and it was public by accident. The OAuth models its accessor returns stay.
+function drop_authorization_api() {
     local api=".gen/lib/vpndetection/api/authorization_wire_api.rb"
-    local tag="  # @deprecated Since 5.2.0, and removed in the next major. Use {VPNDetection::Client#oauth}."
-    local warning='      warn("#{self.class} is deprecated; use VPNDetection::Client#oauth", category: :deprecated)'
-    sed -i \
-        -e "s|^  class AuthorizationWireApi\$|${tag}\n&|" \
-        -e "s|^    def initialize(api_client = ApiClient.default)\$|&\n${warning}|" \
-        "$api"
-    if [ "$(grep -c -e '^  # @deprecated ' -e 'category: :deprecated)$' "$api")" != 2 ] ; then
-        echo "could not mark ${api} deprecated: its class declaration changed shape" >&2
+    if [ ! -f "$api" ] ; then
+        echo "could not drop ${api}: the generator no longer emits it there" >&2
         exit 1
     fi
+    rm "$api"
 }
 
 # A value the API adds to a closed vocabulary in an ANSWER (a tier, a standing,
@@ -123,7 +116,7 @@ function open_response_enums() {
 }
 
 patch_rails_constant
-deprecate_authorization_api
+drop_authorization_api
 open_response_enums
 rm -rf lib/vpndetection/{api,models} lib/vpndetection/{api_client,api_error,api_model_base,configuration}.rb
 cp -R .gen/lib/vpndetection/api lib/vpndetection/api
