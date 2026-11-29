@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'logger'
 require 'lru_redux'
 
 require_relative 'condition'
@@ -40,7 +41,10 @@ module VPNDetection
 
     # How many addresses' agents are remembered at once.
     AGENTS_MAX_ADDRESSES = 10_000
-    private_constant :AGENTS_TTL, :AGENTS_MAX_ADDRESSES
+
+    # The fewest seconds between two logs of a capped lookup, per middleware.
+    CAPPED_LOG_EVERY = 60
+    private_constant :AGENTS_TTL, :AGENTS_MAX_ADDRESSES, :CAPPED_LOG_EVERY
 
     # Whether a `User-Agent` names a crawler, the only kind of agent whose verdict
     # can be `verified` or `spoofed`. It errs toward a match, which costs a lookup.
@@ -71,6 +75,8 @@ module VPNDetection
       #   `bot.verified` is true. A keyless client, or a free key past its
       #   organization's full answers for the day, never gets a verdict, so nothing is let through there, and that is
       #   warned of once under `on_missing_field`.
+      # @option options [#error] :logger where a capped lookup is logged, at error level
+      #   (see {#evaluate}); a Logger on standard error where none is given.
       def initialize(default_ip_selector, user_agent_of = DEFAULT_USER_AGENT, **options)
         Condition.validate!(options[:block_condition])
         @condition = options[:block_condition]
@@ -85,6 +91,11 @@ module VPNDetection
         @retries = options.fetch(:retries, DEFAULT_RETRIES)
         Retries.checked_count(@retries) unless @retries.nil?
         @warned = {}
+        @logger = options[:logger]
+        @capped_lock = Mutex.new
+        @capped_logged_at = nil
+        # The clock, swapped by the suite so no minute has to pass.
+        @clock = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
         @client = options[:client] || Client.new(
           api_key: options[:api_key],
           **{ base_url: options[:base_url] }.compact,
@@ -103,6 +114,13 @@ module VPNDetection
       # request is let through. What CAN raise is a misconfiguration - a
       # condition naming a member the plan does not serve, with
       # `on_missing_field: :raise`.
+      #
+      # A capped answer is a failed lookup: the client raised `:quota_exceeded`
+      # for it, so nothing is attached, no condition is evaluated, and the
+      # request passes unless `fail_closed` refuses it. It is logged at error
+      # level, naming `quota_exceeded`, at most once a minute per middleware,
+      # since every request it caps would otherwise log; a request that is not
+      # capped logs nothing.
       def evaluate(request)
         return nil if @skip&.call(request)
 
@@ -125,6 +143,7 @@ module VPNDetection
         begin
           result = @client.lookup(ip, retries: @retries, **(agent ? { user_agent: agent } : {}))
         rescue VPNDetection::Error => e
+          log_capped(e)
           return Lookup.new(blocked: @fail_closed, ip: ip, error: e)
         end
         decide(ip, result, claim)
@@ -205,6 +224,29 @@ module VPNDetection
         report('allow_bots sends the request\'s User-Agent, but the answer carries no user_agent ' \
                'verdict, which your plan does not include, so no crawler is let through. A key on ' \
                'a paid plan, or a free key within its full answers for the day, is answered one.')
+      end
+
+      # A capped answer: the error that carries one. A keyless day spent is a
+      # `:quota_exceeded` too, and carries none.
+      def log_capped(error)
+        return unless error.kind == :quota_exceeded && !error.result.nil?
+        return unless capped_log_due?
+
+        (@logger ||= Logger.new($stderr, progname: 'vpndetection')).error(
+          "lookups are failing with #{error.kind}: #{error.message}. Until the organization's " \
+          'allowance resets or is raised, each request passes with no answer attached.'
+        )
+      end
+
+      # Whether a minute has passed since this middleware last logged one.
+      def capped_log_due?
+        @capped_lock.synchronize do
+          now = @clock.call
+          return false if @capped_logged_at && now - @capped_logged_at < CAPPED_LOG_EVERY
+
+          @capped_logged_at = now
+          true
+        end
       end
 
       def report(message)

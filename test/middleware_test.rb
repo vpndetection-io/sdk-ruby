@@ -107,6 +107,76 @@ class MiddlewareTest < Minitest::Test
     assert closed.evaluate(Req.new).blocked?
   end
 
+  # A capped answer is a failed lookup: the client raised quota_exceeded for it, so nothing is attached
+  # and no condition is evaluated (the one here WOULD match the capped body), the request passes unless
+  # failClosed refuses it, and each capped request after the first logs nothing for a minute.
+  def test_corpus_a_capped_lookup_is_a_failed_lookup_logged_at_error_once_a_minute
+    c = MIDDLEWARE['capped']
+    ip = c['body']['ip']
+    would_match = { 'location' => { 'country' => c['body']['location']['country'] } }
+    assert VPNDetection::Middleware::Condition.matches?(would_match, VPNDetection::Result.new(c['body']))
+    serving(c['body'])
+    client = VPNDetection::Client.new(retries: 0) # cached, so each repeat is a hit that raises again
+    log = StringIO.new
+    warnings = []
+    opened = core(client: client, ip_selector: ->(_r) { ip }, block_condition: would_match,
+                  logger: Logger.new(log), on_warn: ->(m) { warnings << m })
+    now = 1000.0
+    opened.instance_variable_set(:@clock, -> { now })
+
+    lookup = opened.evaluate(Req.new)
+    assert_equal c['expect']['failOpen']['passes'], !lookup.blocked?
+    assert_equal c['expect']['failOpen']['attached'], !lookup.result.nil?
+    assert_equal :quota_exceeded, lookup.error.kind
+    assert_equal ip, lookup.error.result.ip
+    assert_empty warnings, 'no condition was evaluated, so no plan gap is reported'
+
+    entries = log.string.lines
+    assert_equal 1, entries.length
+    assert_match(/\bERROR\b/, entries.first)
+    assert_includes entries.first, c['expect']['log']['names']
+
+    # Within the minute, however many requests are capped, nothing more is logged.
+    now += c['expect']['log']['atMostPerSeconds'] - 1
+    3.times { refute opened.evaluate(Req.new).blocked? }
+    assert_equal 1, log.string.lines.length
+    now += 1
+    opened.evaluate(Req.new)
+    assert_equal 2, log.string.lines.length, 'a minute on, the next one logs again'
+
+    closed = core(client: client, ip_selector: ->(_r) { ip }, block_condition: would_match,
+                  fail_closed: true, logger: Logger.new(StringIO.new))
+    assert_equal c['expect']['failClosed']['passes'], !closed.evaluate(Req.new).blocked?
+  end
+
+  def test_a_request_that_is_not_capped_logs_nothing_and_the_default_logger_is_standard_error
+    log = StringIO.new
+    client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true, 'cap_reached' => false })
+    lookup = core(client: client, ip_selector: ->(_r) { PUBLIC_IP }, block_condition: { 'is_vpn' => true },
+                  logger: Logger.new(log)).evaluate(Req.new)
+
+    assert lookup.blocked?
+    assert_empty log.string, 'an uncapped request logs nothing'
+
+    capped = MIDDLEWARE['capped']['body']
+    serving(capped)
+    _, err = capture_io do
+      core(client: VPNDetection::Client.new(retries: 0), ip_selector: ->(_r) { capped['ip'] }).evaluate(Req.new)
+    end
+    assert_match(/\bERROR\b.*quota_exceeded/, err)
+  end
+
+  # A keyless day spent is a quota_exceeded too, but it carries no answer, so it is no capped lookup.
+  def test_a_spent_keyless_day_is_not_logged_as_a_capped_lookup
+    log = StringIO.new
+    client, = serving({ 'ip' => PUBLIC_IP, 'error' => 'spent' }, status: 429)
+    lookup = core(client: client, ip_selector: ->(_r) { PUBLIC_IP }, logger: Logger.new(log)).evaluate(Req.new)
+
+    assert_equal :quota_exceeded, lookup.error.kind
+    assert_nil lookup.error.result
+    assert_empty log.string
+  end
+
   def test_a_private_client_address_warns_once_and_never_reaches_the_network
     client, calls = serving({ 'ip' => '10.0.0.7', 'is_vpn' => true })
     warnings = []
