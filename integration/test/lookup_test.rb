@@ -5,7 +5,8 @@
 # Nothing here pins a field COUNT. The tiers are asserted as a RELATION, each one
 # serving a superset of the tier below it, so a pricing change stays a pricing
 # change instead of arriving as a red SDK build. What a served answer must
-# satisfy on every tier: ip and is_vpn always; a present flag is a real boolean;
+# satisfy on every tier: ip always, and is_vpn unless a free key's answer is the
+# basics (trial_expired true); a present flag is a real boolean;
 # a field a higher tier serves is ABSENT on a lower one rather than false; a
 # populated detail object carries its documented keys; an empty one means its
 # flag is false.
@@ -46,6 +47,11 @@ class LookupTest < Minitest::Test
       next below = fixture if below.nil?
 
       (tier_fields(below) - fields).each do |field|
+        # A free key past its organization's full answers for the day gets the
+        # basics without is_vpn, which a lookup with no key carries: the relation
+        # trial_expired names, so it holds only when that is true.
+        next if field == 'is_vpn' && fixture[:raw]['trial_expired'] == true
+
         flunk "#{rung[:tier]} drops #{field}, which #{below[:rung][:tier]} serves"
       end
       # Without this a run in which every key resolved to the same plan would
@@ -54,7 +60,7 @@ class LookupTest < Minitest::Test
         assert_operator fields.length, :>, tier_fields(below).length,
                         "#{rung[:tier]} is no wider than #{below[:rung][:tier]}"
       end
-      below = fixture unless rung[:tier] == 'trial'
+      below = fixture unless rung[:tier] == 'free'
     end
   end
 
@@ -64,21 +70,25 @@ class LookupTest < Minitest::Test
     fixture[:raw].keys - ['trial_expired']
   end
 
-  def test_a_free_plan_keys_answer_is_a_paid_one_or_unlimiteds_and_says_which
-    reason = Tiers.skip_for(Tiers.trial)
+  def test_a_free_plan_keys_answer_is_full_or_the_basics_and_says_which
+    reason = Tiers.skip_for(Tiers.free)
     skip reason if reason
-    raw = Staging.answer_for(Tiers.trial)[:raw]
+    fixture = Staging.answer_for(Tiers.free)
+    raw = fixture[:raw]
 
     assert_includes [true, false], raw['trial_expired'], 'a free-plan key answers trial_expired'
-    # While the organization's trial lasts its lookups are answered in full, and
-    # after it as Unlimited's: which a run sees depends on the trial.
+    # Its organization's first lookups of the UTC day are answered in full, and
+    # the rest as the basics, without is_vpn: which a run sees depends on the
+    # day's count, and trial_expired says which.
     assert_equal !raw['trial_expired'], raw.key?('is_hosting')
+    assert_equal !raw['trial_expired'], raw.key?('is_vpn')
+    assert_equal raw.key?('is_vpn'), fixture[:result].included?(:is_vpn)
   end
 
   def test_a_free_plan_keys_batch_of_two_is_refused_as_a_bad_request_once
-    reason = Tiers.skip_for(Tiers.trial)
+    reason = Tiers.skip_for(Tiers.free)
     skip reason if reason
-    client = Staging.client_for(Tiers.trial, cache: false)
+    client = Staging.client_for(Tiers.free, cache: false)
     before = Staging.facts.length
 
     results = client.lookup_batch([Staging::PROBE, '8.8.8.8'])
@@ -92,14 +102,15 @@ class LookupTest < Minitest::Test
   end
 
   def test_a_free_plan_keys_batch_of_one_is_answered
-    reason = Tiers.skip_for(Tiers.trial)
+    reason = Tiers.skip_for(Tiers.free)
     skip reason if reason
-    client = Staging.client_for(Tiers.trial, cache: false)
+    client = Staging.client_for(Tiers.free, cache: false)
 
     answer = client.lookup_batch([Staging::PROBE])[Staging::PROBE]
 
     refute_kind_of VPNDetection::Error, answer, "a free-plan key's batch of one failed"
     assert_includes [true, false], answer.to_h['trial_expired'], 'the answer carries trial_expired'
+    assert_equal !answer.to_h['trial_expired'], answer.included?(:is_vpn), 'is_vpn is absent from the basics alone'
   end
 
   # The one that matters most in Ruby, where nil and false are both falsy: a

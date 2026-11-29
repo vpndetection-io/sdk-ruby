@@ -178,8 +178,7 @@ module StagingAssertions
     assert_equal Staging::PROBE, fixture[:result].ip, "#{tier}: answered about the wrong address"
     refute fixture[:result].bogon?, "#{tier}: a served answer is not a local one"
     assert_kind_of String, raw['ip'], "#{tier}: ip is #{raw['ip'].inspect}, want a string"
-    assert_includes [true, false], raw['is_vpn'], "#{tier}: is_vpn is on every plan"
-    assert_equal raw['is_vpn'], fixture[:result].is_vpn, "#{tier}: is_vpn disagrees with the wire"
+    assert_is_vpn(tier, fixture)
 
     Staging::MEMBERS.each { |name, spec| assert_member(tier, raw, name, spec) }
     %w[is_anycast is_web].each do |flag|
@@ -192,6 +191,20 @@ module StagingAssertions
     end
     # The AS's type is a paid plan's, so it may be absent or served, and served it is a string.
     assert_kind_of String, raw['asn']['type'], "#{tier}: asn.type must be a string" if raw['asn']&.key?('type')
+  end
+
+  # is_vpn is on every answer but a free key's basics, which trial_expired marks,
+  # and there it reads nil, never false.
+  def assert_is_vpn(tier, fixture)
+    raw = fixture[:raw]
+    if raw.key?('is_vpn')
+      assert_includes [true, false], raw['is_vpn'], "#{tier}: is_vpn must be a real boolean"
+    else
+      assert_equal true, raw['trial_expired'], "#{tier}: is_vpn is absent from a free key's basics alone"
+      assert_nil fixture[:result].is_vpn, "#{tier}: an absent is_vpn must read nil, never false"
+      refute fixture[:result].included?(:is_vpn), "#{tier}: an absent is_vpn must not be included"
+    end
+    assert_equal raw['is_vpn'], fixture[:result].is_vpn, "#{tier}: is_vpn disagrees with the wire"
   end
 
   def assert_web(tier, raw)
