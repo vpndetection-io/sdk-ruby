@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Raise quota_exceeded on an answer with cap_reached, and drop trial_expired ([`fdd7833`](https://github.com/vpndetection-io/sdk-ruby/commit/fdd78332d4900ebbc10bd521403c2f4776467987))
+- Stop shipping the generated Authorization class ([`5bdaeac`](https://github.com/vpndetection-io/sdk-ruby/commit/5bdaeac7a8b37f536ccbfeb819486beaac833d7a))
+- Drop vpn.method from the generated model and the docs ([`7ed7949`](https://github.com/vpndetection-io/sdk-ruby/commit/7ed7949d31f4cedd29c407a51ed93f664340470f))
+
+### Features
+
+- Middleware: a capped lookup fails open and is logged at error level, once a minute ([`b5f1511`](https://github.com/vpndetection-io/sdk-ruby/commit/b5f1511ce5336635bd5bbd6a8c1102a64373fc6b))
+
 ## 5.24.0 - 2026-11-29
 
 ### Features

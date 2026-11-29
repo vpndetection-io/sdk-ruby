@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module VPNDetection
-  VERSION = '5.24.0'
+  VERSION = '6.0.0'
 end
