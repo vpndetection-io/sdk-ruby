@@ -326,11 +326,12 @@ module VPNDetection
 
     # The members the spec requires of each answer a lookup, a batch, the
     # entitlement or a database call reads. One that is not nullable must be
-    # there and not null. Every plan's lookup carries `ip` and `is_vpn`, and a
-    # detail's members are as optional as the plan makes them.
+    # there and not null. Every lookup carries `ip`, and `is_vpn` all but a free key's
+    # past its organization's full answers for the day, and a detail's members are as
+    # optional as the plan makes them.
     # test/client_test.rb holds this to spec/openapi.yaml.
     REQUIRED = {
-      'LookupResponse' => %i[ip is_vpn],
+      'LookupResponse' => %i[ip],
       'VpnDetail' => [],
       'ClassDetail' => [],
       'BotDetail' => [],
@@ -369,11 +370,12 @@ module VPNDetection
                        created],
     }.freeze
 
-    # The members the spec stopped requiring in 2026.11.26, because Unlimited's answer leaves
-    # them out: absent reads as absent, as any member a plan leaves out does. A served null
-    # is still refused, as it was while they were required.
+    # The members the spec stopped requiring, because the free plan's answer leaves them out
+    # (`asn.type` in 2026.11.26, `is_vpn` in 2026.11.28): absent reads as absent, as any member
+    # a plan leaves out does. A served null is still refused, as it was while they were required.
     NEVER_NULL = {
       'Asn' => %i[type],
+      'LookupResponse' => %i[is_vpn],
     }.freeze
 
     # RFC 3339's full-date, the spec's `date`, and its date-time, the spec's

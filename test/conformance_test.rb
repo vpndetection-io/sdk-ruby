@@ -144,7 +144,7 @@ class ConformanceTest < Minitest::Test
   end
 
   # A verified bot's detail, read member by member, its lists in the order
-  # served, and every member BotDetail names; Unlimited's answer has no detail.
+  # served, and every member BotDetail names; the free plan's answer has no detail.
   def test_a_bot_answer_carries_its_detail_on_a_paid_plan_alone
     paid = CORPUS['lookup'].find { |c| c['name'] == 'paid-verified-bot' }
     stub_lookups(paid['body']['ip'] => { body: paid['body'] })
@@ -159,9 +159,9 @@ class ConformanceTest < Minitest::Test
     assert_equal %w[Google-CloudVertexBot GoogleOther Googlebot], result.bot['agents']
 
     Typhoeus::Expectation.clear
-    unlimited = CORPUS['lookup'].find { |c| c['name'] == 'unlimited-bot' }
-    stub_lookups(unlimited['body']['ip'] => { body: unlimited['body'] })
-    result = VPNDetection::Client.new.lookup(unlimited['body']['ip'])
+    free = CORPUS['lookup'].find { |c| c['name'] == 'free-bot' }
+    stub_lookups(free['body']['ip'] => { body: free['body'] })
+    result = VPNDetection::Client.new.lookup(free['body']['ip'])
 
     assert_nil result.is_bot
     refute result.bot?

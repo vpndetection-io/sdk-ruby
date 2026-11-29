@@ -140,7 +140,7 @@ class MiddlewareTest < Minitest::Test
     assert_match(/does not include/, error.message)
   end
 
-  # The members Unlimited leaves out, which the spec stopped requiring in 2026.11.26: a
+  # The members the free plan leaves out, which the spec stopped requiring in 2026.11.26: a
   # condition on one never matches and is reported by its path, never read as a value, and
   # the cached answer says the same as the first.
   def test_a_condition_on_the_as_type_or_is_bot_under_an_answer_without_them_is_reported_by_its_path
@@ -162,6 +162,48 @@ class MiddlewareTest < Minitest::Test
         core(client: client, ip_selector: ->(_r) { PUBLIC_IP }, block_condition: condition,
              on_missing_field: :raise).evaluate(Req.new)
       end
+      Typhoeus::Expectation.clear
+    end
+  end
+
+  # A free key past its organization's full answers for the day gets the basics, with no
+  # `is_vpn` (spec 2026.11.28): a condition on it never matches and is reported as a plan gap,
+  # never read as a false, the cached answer included, and raised under `on_missing_field: :raise`.
+  def test_a_condition_on_is_vpn_under_an_answer_without_it_is_a_plan_gap
+    basics = MIDDLEWARE['conditions'].find { |c| c['name'] == 'is-vpn-past-the-days-full-answers' }['body']
+    refute basics.key?('is_vpn')
+    ip = basics['ip']
+    [{ 'is_vpn' => true }, { is_vpn: true }, [{ 'is_vpn' => true }, { 'is_tor' => true }]].each do |condition|
+      serving(basics)
+      client = VPNDetection::Client.new(retries: 0) # cached, as the default is
+      warnings = []
+      subject = core(client: client, ip_selector: ->(_r) { ip }, block_condition: condition,
+                     on_warn: ->(m) { warnings << m })
+
+      lookups = Array.new(2) { subject.evaluate(Req.new) }
+
+      assert(lookups.none?(&:blocked?), "#{condition}: never matches")
+      assert_equal 1, warnings.length, "#{condition}: once"
+      assert_match(/names is_vpn, which your plan does not include/, warnings.first)
+      refute lookups.last.result.included?(:is_vpn), "#{condition}: the cached answer is the first's"
+      assert_raises(ArgumentError, "#{condition}: raised") do
+        core(client: client, ip_selector: ->(_r) { ip }, block_condition: condition,
+             on_missing_field: :raise).evaluate(Req.new)
+      end
+      Typhoeus::Expectation.clear
+    end
+  end
+
+  # The same condition under an answer that carries `is_vpn` is no plan gap, whatever its value.
+  def test_a_condition_on_is_vpn_is_matched_where_it_is_served_and_no_plan_gap
+    [true, false].each do |served|
+      client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => served })
+      warnings = []
+      lookup = core(client: client, ip_selector: ->(_r) { PUBLIC_IP }, block_condition: { is_vpn: true },
+                    on_warn: ->(m) { warnings << m }).evaluate(Req.new)
+
+      assert_equal served, lookup.blocked?
+      assert_empty warnings
       Typhoeus::Expectation.clear
     end
   end

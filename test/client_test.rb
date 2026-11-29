@@ -91,6 +91,46 @@ class ClientTest < Minitest::Test
     assert_equal 1, calls.length, 'a spent allowance must not be hammered'
   end
 
+  KEYLESS_SPENT = {
+    'error' => 'lookups without an API key are used up for today; a free key answers on: https://app.vpndetection.io/auth/signup'
+  }.freeze
+
+  # A lookup with no key past its address's lookups for the day: a real socket counts what a stub
+  # cannot, and the API's message reaches the caller whole.
+  def test_a_keyless_lookup_past_its_days_is_sent_once_and_says_why
+    server = TestServer.new(delay: 0) { |_path, _body| [429, JSON.generate(KEYLESS_SPENT)] }
+    client = VPNDetection::Client.new(base_url: server.base_url, retries: 3, cache: false)
+
+    error = assert_raises(VPNDetection::Error) { client.lookup('1.1.1.1') }
+
+    assert_equal ['/1.1.1.1'], server.paths, 'a spent allowance is sent once, whatever the retries'
+    assert_equal :quota_exceeded, error.kind
+    refute error.retryable?
+    assert_equal 429, error.status
+    assert_equal KEYLESS_SPENT['error'], error.message
+  ensure
+    server&.stop
+  end
+
+  # The batch's whole call: one address with no key, past its address's lookups for the day.
+  def test_a_batch_past_a_keyless_addresss_day_is_sent_once_and_says_why
+    server = TestServer.new(delay: 0) { |_path, _body| [429, JSON.generate(KEYLESS_SPENT)] }
+    client = VPNDetection::Client.new(base_url: server.base_url, retries: 3, cache: false)
+
+    answers = client.lookup_batch(%w[1.1.1.1 8.8.4.4])
+
+    assert_equal ['/batch'], server.paths, 'a spent allowance is sent once, whatever the retries'
+    assert_equal %w[1.1.1.1 8.8.4.4], answers.keys
+    answers.each do |ip, error|
+      assert_kind_of VPNDetection::Error, error, ip
+      assert_equal :quota_exceeded, error.kind, ip
+      refute error.retryable?, ip
+      assert_equal KEYLESS_SPENT['error'], error.message, ip
+    end
+  ensure
+    server&.stop
+  end
+
   def test_a_429_carrying_retry_after_is_retried
     calls = []
     Typhoeus.stub(%r{\A#{Regexp.escape(BASE_URL)}/}).and_return(
@@ -201,7 +241,7 @@ class ClientTest < Minitest::Test
         '1.1.1.1' => { 'ip' => '1.1.1.1', 'is_vpn' => true },
         '2.2.2.2' => 'x',
         '3.3.3.3' => 5,
-        '4.4.4.4' => { 'ip' => '4.4.4.4' },
+        '4.4.4.4' => { 'is_vpn' => true },
       },
       'errors' => { '5.5.5.5' => 7, '6.6.6.6' => { 'status' => 404, 'error' => 'not found' } },
     }
@@ -232,7 +272,10 @@ class ClientTest < Minitest::Test
   WRONG_TYPED = {
     'a flag of "yes"' => { 'is_hosting' => 'yes' },
     'a flag of 1' => { 'is_tor' => 1 },
+    # Not required since 2026.11.28, but served it is a boolean, and never null.
     'is_vpn of null' => { 'is_vpn' => nil },
+    'is_vpn of "yes"' => { 'is_vpn' => 'yes' },
+    'is_vpn of 1' => { 'is_vpn' => 1 },
     'a detail of "x"' => { 'vpn' => 'x' },
     'a numeric string in a detail' => { 'dcproxy' => { 'provider' => 'p', 'hits' => '3' } },
     'a count as a string' => { 'pubproxy' => { 'entry' => true, 'num_ports' => '3' } },
@@ -260,7 +303,36 @@ class ClientTest < Minitest::Test
     assert_equal WHOLE_ASN, VPNDetection::Client.new(cache: false, retries: 0).lookup('1.1.1.1').asn
   end
 
-  # Unlimited's answer carries no `type` for its AS, which the spec stopped requiring in
+  # A free key past its organization's full answers for the day gets the basics, which the spec
+  # stopped requiring `is_vpn` of in 2026.11.28: it reads, on a lookup, my_ip and every batch
+  # entry alike, as absent and never as false, a cached answer says the same, and the entry
+  # beside it reads as served.
+  def test_an_answer_without_is_vpn_is_read_and_says_it_is_absent
+    basics = TestHelper::CORPUS['lookup'].find { |c| c['name'] == 'free-key-basics' }['body']
+    ip = basics['ip']
+    calls = stub_lookups(ip => { body: basics }, '2.2.2.2' => { body: { 'ip' => '2.2.2.2', 'is_vpn' => true } },
+                         'myip' => { body: basics })
+    client = VPNDetection::Client.new(retries: 0)
+    batch = VPNDetection::Client.new(cache: false, retries: 0).lookup_batch([ip, '2.2.2.2'])
+
+    { 'a lookup' => client.lookup(ip), 'my_ip' => client.my_ip, 'a batch entry' => batch[ip] }.each do |name, result|
+      assert_kind_of VPNDetection::Result, result, name
+      assert_nil result.is_vpn, "#{name}: absent, not false"
+      refute result.included?(:is_vpn), "#{name}: not in the answer"
+      assert_equal false, result.vpn?, "#{name}: the predicate reads absent as false"
+      refute result.raw.key?('is_vpn'), name
+      assert result.trial_expired?, name
+    end
+    assert_equal true, batch['2.2.2.2'].is_vpn, 'the entry beside it reads as served'
+
+    calls.clear
+    again = client.lookup(ip)
+    assert_empty calls, 'the answer was cached'
+    assert_nil again.is_vpn
+    refute again.included?(:is_vpn)
+  end
+
+  # The free plan's answer carries no `type` for its AS, which the spec stopped requiring in
   # 2026.11.26: it reads, on a lookup, my_ip and a batch entry alike, as absent, and reads as
   # served where a plan carries it.
   def test_an_as_without_its_type_is_read_and_one_with_it_reads_as_served
