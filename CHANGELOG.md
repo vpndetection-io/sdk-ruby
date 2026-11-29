@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 5.24.0 - 2026-11-29
+
+### Features
+
+- Spec 2026.11.28: read a lookup, my_ip and a batch entry that carry no is_vpn ([`7d5dbd4`](https://github.com/vpndetection-io/sdk-ruby/commit/7d5dbd4fdf8eef91848a03d2a20dddc643d0a7b6))
+
+### Fixes
+
+- Document is_vpn as absent from a free key's answer past its full answers for the day ([`f78946a`](https://github.com/vpndetection-io/sdk-ruby/commit/f78946a6737ea3fa1690e357032cfc9341f4e879))
+
 ## 5.23.1 - 2026-11-28
 
 ### Fixes
