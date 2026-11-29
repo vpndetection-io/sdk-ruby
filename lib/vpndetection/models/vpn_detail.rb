@@ -28,17 +28,13 @@ module VPNDetection
     # How strongly the attribution is supported.
     attr_accessor :confidence
 
-    # Never returned since 2026-10-20: no plan is answered with the class of evidence an attribution rests on. Declared so that a client typed against it keeps compiling; read `confidence` instead. 
-    attr_accessor :method
-
     # Attribute mapping from ruby-style variable name to JSON key.
     def self.attribute_map
       {
         :'provider' => :'provider',
         :'provider_name' => :'provider_name',
         :'last_seen' => :'last_seen',
-        :'confidence' => :'confidence',
-        :'method' => :'method'
+        :'confidence' => :'confidence'
       }
     end
 
@@ -58,8 +54,7 @@ module VPNDetection
         :'provider' => :'String',
         :'provider_name' => :'String',
         :'last_seen' => :'Date',
-        :'confidence' => :'String',
-        :'method' => :'String'
+        :'confidence' => :'String'
       }
     end
 
@@ -100,10 +95,6 @@ module VPNDetection
       if attributes.key?(:'confidence')
         self.confidence = attributes[:'confidence']
       end
-
-      if attributes.key?(:'method')
-        self.method = attributes[:'method']
-      end
     end
 
     # Show invalid properties with the reasons. Usually used together with valid?
@@ -129,8 +120,7 @@ module VPNDetection
           provider == o.provider &&
           provider_name == o.provider_name &&
           last_seen == o.last_seen &&
-          confidence == o.confidence &&
-          method == o.method
+          confidence == o.confidence
     end
 
     # @see the `==` method
@@ -142,7 +132,7 @@ module VPNDetection
     # Calculates hash code according to all attributes.
     # @return [Integer] Hash code
     def hash
-      [provider, provider_name, last_seen, confidence, method].hash
+      [provider, provider_name, last_seen, confidence].hash
     end
 
     # Builds the object from hash

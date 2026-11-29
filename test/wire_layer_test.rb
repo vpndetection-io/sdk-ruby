@@ -13,4 +13,13 @@ class WireLayerTest < Minitest::Test
     refute File.exist?(File.join(LIB, 'api', 'authorization_wire_api.rb')), 'its file is in the gem'
     assert_kind_of VPNDetection::OauthApi, VPNDetection::Client.new.oauth
   end
+
+  # The API has answered no plan with `vpn.method` since 2026-10-20, so the generated model no longer
+  # declares it (6.0.0). It was an accessor named `method`, which shadows Object#method.
+  def test_the_generated_vpn_detail_has_no_method_member
+    refute VPNDetection::VpnDetail.attribute_map.key?(:method)
+    refute VPNDetection::VpnDetail.openapi_types.key?(:method)
+    assert_equal %i[provider provider_name last_seen confidence], VPNDetection::VpnDetail.attribute_map.keys
+    assert_equal Kernel, VPNDetection::VpnDetail.instance_method(:method).owner
+  end
 end

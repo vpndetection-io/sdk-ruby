@@ -46,11 +46,22 @@ NAMES="${NAMES},databaseChecksum_200_response=DatabaseChecksumsResponse"
 # `mslm_apikey_id` and `mslm_apikey`.
 PROPERTIES="mslm:apikey_id=apikey_id,mslm:apikey=apikey"
 
-rm -rf .gen
+# `vpn.method` is never returned, and the pinned spec only declares it so a client typed against it keeps
+# compiling, which this client no longer needs to. The pin stays byte-equal to the published spec, so the
+# member comes out of a COPY the generator reads, and the edit fails once it matches nothing.
+function spec_without_vpn_method() {
+    mkdir -p .gen-spec
+    perl -0pe '$n += s/^        method:\n          type: string\n          deprecated: true\n(?:          .*\n)*//mg;
+               END { die "vpn.method is not in the spec as it was\n" unless $n == 1 }' \
+        spec/openapi.yaml > .gen-spec/openapi.yaml
+}
+
+rm -rf .gen .gen-spec
 mkdir -p .gen
+spec_without_vpn_method
 
 docker run --rm \
-    -v "$PWD/spec:/spec:ro" \
+    -v "$PWD/.gen-spec:/spec:ro" \
     -v "$PWD/.gen:/out" \
     "$GENERATOR_IMAGE" generate \
     -i /spec/openapi.yaml \
@@ -125,6 +136,6 @@ for f in api_client api_error api_model_base configuration ; do
     cp ".gen/lib/vpndetection/${f}.rb" "lib/vpndetection/${f}.rb"
 done
 
-rm -rf .gen
+rm -rf .gen .gen-spec
 echo "regenerated the wire layer under lib/vpndetection from spec/openapi.yaml"
 grep -m1 '^  version:' spec/openapi.yaml

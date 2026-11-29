@@ -290,8 +290,7 @@ module VPNDetection
       @raw['is_bittorrent'] == true
     end
 
-    # Detail for `is_vpn`: provider, last_seen and confidence. On a paid plan.
-    # `method` is deprecated: no plan is answered with it since 2026-10-20.
+    # Detail for `is_vpn`: provider, provider_name, last_seen and confidence. On a paid plan.
     def vpn
       @raw['vpn']
     end
