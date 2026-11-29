@@ -12,7 +12,7 @@ class ConformanceTest < Minitest::Test
   include TestHelper
 
   # The keys of a lookup case's `expect` that say how to read the rest.
-  EXPECT_KEYS = %w[ip isBogon present absent emptyPresent].freeze
+  EXPECT_KEYS = %w[ip isBogon present absent emptyPresent raises heldAbsent].freeze
 
   # The keys of a lookup case's `expect` that each give one member's whole value.
   EXPECT_VALUES = %w[
@@ -105,7 +105,19 @@ class ConformanceTest < Minitest::Test
     CORPUS['lookup'].each do |c|
       body = c['body']
       stub_lookups(body['ip'] => { status: c['status'], body: body })
-      result = VPNDetection::Client.new.lookup(body['ip'])
+      client = VPNDetection::Client.new
+      result =
+        if (raises = c['expect']['raises'])
+          # A capped answer raises, with itself as the error's result, so a catch still has the basics.
+          error = assert_raises(VPNDetection::Error, "#{c['name']}: raises") { client.lookup(body['ip']) }
+          assert_equal raises['kind'], error.kind.to_s, "#{c['name']}: kind"
+          assert_equal raises['retryable'], error.retryable?, "#{c['name']}: retryable"
+          assert_equal raises['status'], error.status, "#{c['name']}: status"
+          assert_kind_of VPNDetection::Result, error.result, "#{c['name']}: the error carries the answer"
+          error.result
+        else
+          client.lookup(body['ip'])
+        end
 
       assert_equal c['expect']['ip'], result.ip, c['name']
       assert_equal c['expect']['isBogon'], result.bogon?, c['name']
@@ -127,6 +139,13 @@ class ConformanceTest < Minitest::Test
       end
       (c['expect']['emptyPresent'] || []).each do |field|
         assert_equal({}, result.public_send(field), "#{c['name']}: #{field} must be present and empty")
+      end
+      # What the answer cannot say reads as the language's absence, never false or an empty string.
+      (c['expect']['heldAbsent'] || []).each do |path|
+        member, inner = path.split('.', 2)
+        held = inner ? result.public_send(member)[inner] : result.public_send(member)
+        assert_nil held, "#{c['name']}: #{path} must be absent, not false or empty"
+        refute result.public_send(member).key?(inner), "#{c['name']}: #{path} is not in the answer" if inner
       end
       # A key this runner does not know would otherwise pass without being read.
       c['expect'].each_key do |key|
@@ -272,6 +291,54 @@ class ConformanceTest < Minitest::Test
       assert_kind_of VPNDetection::Error, got[ip], "#{ip} should carry its error"
       assert_equal kind.to_sym, got[ip].kind, ip
     end
+    assert_equal c['expect']['httpRequests'], calls.length
+  end
+
+  # An entry answered with cap_reached true is that entry's error, carrying its answer, as a failing
+  # address's value is its error: the other entries are answered and the batch returns.
+  def test_a_capped_entry_is_that_entrys_error
+    c = corpus_batch('a-capped-entry-is-that-entrys-error')
+    calls = stub_lookups(c['served'].to_h { |ip, body| [ip, { body: body }] })
+    got = VPNDetection::Client.new(retries: 3).lookup_batch(c['input'])
+
+    assert_equal c['expect']['keys'], got.keys
+    assert_equal c['expect']['httpRequests'], calls.length, 'nothing is retried'
+    c['expect']['keys'].each do |ip|
+      next if c['expect']['errorKeys'].include?(ip)
+
+      assert_kind_of VPNDetection::Result, got[ip], "#{ip} is answered"
+    end
+    c['expect']['errorKeys'].each do |ip|
+      error = got[ip]
+      assert_kind_of VPNDetection::Error, error, "#{ip} carries its error"
+      assert_equal c['expect']['errorKinds'][ip].to_sym, error.kind, ip
+      assert_equal c['expect']['errorRetryable'][ip], error.retryable?, "#{ip}: retryable"
+      assert_equal c['expect']['errorStatus'][ip], error.status, "#{ip}: status"
+      assert_equal c['expect']['errorResultIp'][ip], error.result.ip, "#{ip}: the error carries the entry's answer"
+      assert_equal true, error.result.cap_reached, ip
+    end
+  end
+
+  # The cache holds a capped answer at most a minute, and every hit raises again: through a lookup and
+  # through a batch entry alike.
+  def test_a_capped_answer_raises_again_from_the_cache
+    c = corpus_batch('a-capped-answer-raises-again-from-cache')
+    ip = c['input'].first
+    calls = stub_lookups(c['served'].to_h { |address, body| [address, { body: body }] })
+    client = VPNDetection::Client.new
+
+    c['repeat'].times do
+      error = assert_raises(VPNDetection::Error) { client.lookup(ip) }
+      assert_equal c['expect']['errorKinds'][ip].to_sym, error.kind
+      assert_equal ip, error.result.ip
+    end
+    assert_equal c['expect']['httpRequests'], calls.length, 'the repeat is a cache hit'
+    assert_operator client.instance_variable_get(:@cache).expiry(ip), :<=,
+                    Process.clock_gettime(Process::CLOCK_MONOTONIC) + c['expect']['maxTtlSeconds']
+
+    entry = client.lookup_batch(c['input']).fetch(ip)
+    assert_kind_of VPNDetection::Error, entry, 'a batch entry served from the cache is the error too'
+    assert_equal ip, entry.result.ip
     assert_equal c['expect']['httpRequests'], calls.length
   end
 

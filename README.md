@@ -23,17 +23,24 @@ Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package bri
 
 ## Usage
 
-**Lookups need no API key to try**: the free plan answers each address's first lookups of the day without one, with `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), and country-level `location` and `asn` with the AS's country and RPKI status. A free API key answers your organization's first lookups each day with every field, and the basics with no cap: the same, without `is_vpn`. The Data plan answers every field on every lookup.
+**Lookups need no API key to try**: the free plan answers each address's first lookups of the day without one, with `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), and country-level `location` and `asn` with the AS's country and RPKI status. A free API key answers your organization's first lookups each day with every field, and then the basics, without `is_vpn`, which raise `:quota_exceeded` (see [Errors](#errors)). The Data plan answers every field on every lookup.
 
 ```ruby
 require 'vpndetection'
 
 client = VPNDetection::Client.new
 
-result = client.lookup('45.83.91.1')
-result.is_vpn               # => true
-result.location['country']  # the ISO 3166 country code
-result.asn['name']          # who runs the announcing network
+begin
+  result = client.lookup('45.83.91.1')
+  result.is_vpn               # => true
+  result.location['country']  # the ISO 3166 country code
+  result.asn['name']          # who runs the announcing network
+rescue VPNDetection::Error => e
+  raise unless e.kind == :quota_exceeded && e.result
+
+  # Your organization's lookups with every field are used: e.result has the basics.
+  e.result.asn['name']
+end
 ```
 
 ### With an API key
@@ -101,7 +108,7 @@ results.each do |ip, result|
 end
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An entry answered with `cap_reached` true is its error too, the `:quota_exceeded` a lookup raises, with the entry's answer as `result`.
 
 How many chunks are in flight at once, how many times a failed chunk is retried, and how long each chunk's request may take are configurable per call:
 
@@ -130,7 +137,7 @@ client = VPNDetection::Client.new(cache_max_size: 50_000, cache_ttl: 6 * 60 * 60
 client_no_cache = VPNDetection::Client.new(cache: false)
 ```
 
-An answer with `trial_expired` or `cap_reached` true is cached for a minute at most, because it can change as soon as the UTC day, the organization's plan or its cap does.
+An answer with `cap_reached` true is cached for a minute at most, because it can change as soon as the UTC day, the organization's plan or its cap does, and every call it answers raises `:quota_exceeded` again (see [Errors](#errors)).
 
 ### Private and reserved addresses
 
@@ -168,6 +175,19 @@ end
 ```
 
 `kind` is one of `:bad_request`, `:unauthorized`, `:forbidden`, `:rate_limited`, `:quota_exceeded`, `:server_error` or `:network`.
+
+An answer with `cap_reached` true raises `:quota_exceeded` too, with `retryable?` false and status 200 (from 6.0.0). Your organization's lookups with every field are used, whether a free key's for the UTC day or a paid key's quota or overage cap, and the answer has the basics: the error's `result` is that answer, so a rescue still has them. A lookup, `my_ip` and every batch entry raise it, fresh or from the cache, it is never retried, and no option turns it off: rescue it to carry on. A private address and an answer to no key never raise it.
+
+```ruby
+begin
+  result = client.lookup('45.83.91.1')
+rescue VPNDetection::Error => e
+  raise unless e.kind == :quota_exceeded && e.result
+
+  e.result.cap_reached   # => true
+  e.result.is_vpn        # => nil, the basics have no is_vpn
+end
+```
 
 Note that `:rate_limited` and `:quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. A lookup with no key past its address's lookups for the day is a spent allowance too: it is sent once and raises `:quota_exceeded` with the API's own message, and a free API key answers past it. The library retries rate limits for you, but not if your quota is exceeded. It waits the `Retry-After` the API sent, or its own backoff from 250 ms when that's past about 24.8 days.
 
@@ -259,17 +279,16 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A lookup with no key, and a free key's past your organization's full answers for the day, leave out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags, the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag answer only Tor's and relay's. A free key's answer carries `trial_expired`, true once the day's full answers are used up, and then leaves out `is_vpn` too; a paid key's carries `cap_reached`, true once its organization's overage cap is reached and the answer has the basics and `is_vpn`. A field is present when the answer carries it and `nil` when it does not. `nil` means "not in this answer"; `false` means "we checked, and no".
+A lookup with no key, and an answer past your organization's full answers (`cap_reached` true), leave out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags, the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag answer only Tor's and relay's. An answer to a key carries `cap_reached`, false while it has every field and true once your organization's allowance is used up (a free key's full answers for the UTC day, a paid key's quota or overage cap); it then leaves out `is_vpn` too, and raises `:quota_exceeded` with the answer as `result`. A field is present when the answer carries it and `nil` when it does not. `nil` means "not in this answer"; `false` means "we checked, and no".
 
 ```ruby
 result.hosting?                 # false when absent, for when you only want the flag
 result.included?(:is_hosting)   # false when the answer leaves it out
-result.included?(:is_vpn)       # false on a free key's basics, where vpn? is false too
-result.trial_expired == true    # a free key's answer is the basics
-result.cap_reached == true      # a paid key past its overage cap
+result.included?(:is_vpn)       # false on a capped answer, where vpn? is false too
+result.cap_reached == true      # only ever read off a rescued error's result
 ```
 
-`result.is_vpn` is `nil` when `trial_expired` is true, and `vpn?` reads false then, which means "not in this answer", never "not a VPN".
+`result.is_vpn` is `nil` on a capped answer, and `vpn?` reads false then, which means "not in this answer", never "not a VPN".
 
 ## Other Libraries
 

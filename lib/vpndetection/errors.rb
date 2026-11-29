@@ -11,6 +11,10 @@ module VPNDetection
   # `Retry-After`; retrying works. A spent quota carries no such header and
   # retrying will not help until the window rolls over or the limit is raised.
   # The header is the only thing that distinguishes them.
+  #
+  # `:quota_exceeded` is also what an answer carrying `cap_reached: true` raises, with status 200: the
+  # organization's lookups with every field are used and the answer has the basics. Its {#result} is
+  # that answer, so a rescue still has them.
   class Error < StandardError
     KINDS = %i[
       bad_request unauthorized forbidden rate_limited quota_exceeded server_error network
@@ -18,13 +22,26 @@ module VPNDetection
 
     RETRYABLE = %i[rate_limited server_error network].freeze
 
+    # What a capped answer raises with.
+    CAPPED_MESSAGE = "the organization's lookups with every field are used; this answer has the basics"
+
     attr_reader :kind, :status, :retry_after_seconds
 
-    def initialize(kind, message, status: nil, retry_after_seconds: nil)
+    # The {Result} an answer carrying `cap_reached: true` came with, on the `:quota_exceeded` it raises
+    # (or a batch entry's value); nil on every other error.
+    attr_reader :result
+
+    def initialize(kind, message, status: nil, retry_after_seconds: nil, result: nil)
       super(message)
       @kind = kind
       @status = status
       @retry_after_seconds = retry_after_seconds
+      @result = result
+    end
+
+    # The error a capped answer is: `:quota_exceeded`, never retried, carrying the answer.
+    def self.capped(result)
+      new(:quota_exceeded, CAPPED_MESSAGE, status: 200, result: result)
     end
 
     # Whether retrying this exact request could succeed.

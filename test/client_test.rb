@@ -303,10 +303,10 @@ class ClientTest < Minitest::Test
     assert_equal WHOLE_ASN, VPNDetection::Client.new(cache: false, retries: 0).lookup('1.1.1.1').asn
   end
 
-  # A free key past its organization's full answers for the day gets the basics, which the spec
-  # stopped requiring `is_vpn` of in 2026.11.28: it reads, on a lookup, my_ip and every batch
-  # entry alike, as absent and never as false, a cached answer says the same, and the entry
-  # beside it reads as served.
+  # A key past its organization's full answers gets the basics, which the spec stopped requiring
+  # `is_vpn` of in 2026.11.28, and the call raises with them: a lookup, my_ip and every batch
+  # entry alike carry the answer on the error, where is_vpn reads as absent and never as false, a
+  # cached answer says the same, and the entry beside it reads as served.
   def test_an_answer_without_is_vpn_is_read_and_says_it_is_absent
     basics = TestHelper::CORPUS['lookup'].find { |c| c['name'] == 'free-key-basics' }['body']
     ip = basics['ip']
@@ -315,18 +315,24 @@ class ClientTest < Minitest::Test
     client = VPNDetection::Client.new(retries: 0)
     batch = VPNDetection::Client.new(cache: false, retries: 0).lookup_batch([ip, '2.2.2.2'])
 
-    { 'a lookup' => client.lookup(ip), 'my_ip' => client.my_ip, 'a batch entry' => batch[ip] }.each do |name, result|
+    {
+      'a lookup' => assert_raises(VPNDetection::Error) { client.lookup(ip) },
+      'my_ip' => assert_raises(VPNDetection::Error) { client.my_ip },
+      'a batch entry' => batch[ip],
+    }.each do |name, error|
+      assert_kind_of VPNDetection::Error, error, name
+      result = error.result
       assert_kind_of VPNDetection::Result, result, name
       assert_nil result.is_vpn, "#{name}: absent, not false"
       refute result.included?(:is_vpn), "#{name}: not in the answer"
       assert_equal false, result.vpn?, "#{name}: the predicate reads absent as false"
       refute result.raw.key?('is_vpn'), name
-      assert result.trial_expired?, name
+      assert result.cap_reached?, name
     end
     assert_equal true, batch['2.2.2.2'].is_vpn, 'the entry beside it reads as served'
 
     calls.clear
-    again = client.lookup(ip)
+    again = assert_raises(VPNDetection::Error) { client.lookup(ip) }.result
     assert_empty calls, 'the answer was cached'
     assert_nil again.is_vpn
     refute again.included?(:is_vpn)

@@ -85,9 +85,9 @@ module VPNDetection
     end
 
     # Whether the address is VPN infrastructure, or nil when the answer does not
-    # carry it. Absent from a free key's answer past its organization's full
-    # answers for the day, when `trial_expired` is true: a nil, or a false from
-    # {#vpn?}, then means "not in this answer", never "not a VPN".
+    # carry it. Absent from a capped answer, which has the basics and
+    # `cap_reached` true: a nil, or a false from {#vpn?}, then means "not in
+    # this answer", never "not a VPN".
     def is_vpn
       @raw['is_vpn']
     end
@@ -441,22 +441,13 @@ module VPNDetection
       @raw['user_agent']
     end
 
-    # On answers to a key on the free plan only: false while its organization's
-    # lookups of the UTC day answer every field, true once those are used up and
-    # the answer has the basics, without `is_vpn`; nil on any other answer.
-    def trial_expired
-      @raw['trial_expired']
-    end
-
-    # `trial_expired` with an absent member read as false.
-    def trial_expired?
-      @raw['trial_expired'] == true
-    end
-
-    # On answers to a key on a paid plan only: false while the answer has every
-    # field, true once its organization's overage cap is reached and the answer
-    # has the basics and `is_vpn`; nil on any other answer. Lookups answered past
-    # the cap are not billed.
+    # On every answer to a key, and on no other: false while the answer has every
+    # field, true once its organization's allowance is used (a free key's full
+    # answers for the UTC day, a paid key's quota or overage cap) and the answer
+    # has the basics, without `is_vpn` or the AS's `type`; nil on a keyless or
+    # bogon answer. A lookup, `my_ip` or a batch entry answered so raises
+    # `:quota_exceeded` and never returns it, so it is read from the
+    # error's {Error#result}.
     def cap_reached
       @raw['cap_reached']
     end

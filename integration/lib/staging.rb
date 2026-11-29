@@ -19,7 +19,7 @@ module Staging
   # What a POPULATED detail object carries on every tier, and the max-only
   # remainder, which is absent rather than empty on a lower plan.
   MEMBERS = {
-    'vpn' => { required: %w[provider provider_name last_seen], optional: %w[confidence method] },
+    'vpn' => { required: %w[provider provider_name last_seen], optional: %w[confidence] },
     'hosting' => { required: %w[provider provider_name confidence last_seen] },
     'relay' => { required: %w[provider provider_name confidence last_seen] },
     'tor' => { required: %w[provider provider_name confidence last_seen] },
@@ -149,10 +149,24 @@ module Staging
   # One lookup per tier for the whole run. The client caches, so a second reader
   # of the same tier would cost no request either, but the fixture also carries
   # what the wire said, which the client does not keep.
+  #
+  # A key whose organization's lookups with every field are used is answered the
+  # basics, and that raises `quota_exceeded` carrying them: the free key's may be
+  # past its day. Its answer is then the error's `result`, and `raised` is the
+  # error, which no other tier's key may be.
   def answer_for(rung)
     @answers ||= {}
     @answers[rung[:tier]] ||= begin
-      result = client_for(rung).lookup(PROBE)
+      raised = nil
+      result =
+        begin
+          client_for(rung).lookup(PROBE)
+        rescue VPNDetection::Error => e
+          raise unless rung[:tier] == 'free' && e.kind == :quota_exceeded && e.result
+
+          raised = e
+          e.result
+        end
       # Checked here rather than in one test, so no comparison anywhere can be
       # made against a tier that silently ran unauthenticated: an unsent key
       # answers the keyless shape, which satisfies every containment check
@@ -161,7 +175,7 @@ module Staging
         raise "#{rung[:tier]}: the key never reached the wire"
       end
 
-      { rung: rung, result: result, raw: result.raw }
+      { rung: rung, result: result, raw: result.raw, raised: raised }
     end
   end
 end
@@ -193,14 +207,14 @@ module StagingAssertions
     assert_kind_of String, raw['asn']['type'], "#{tier}: asn.type must be a string" if raw['asn']&.key?('type')
   end
 
-  # is_vpn is on every answer but a free key's basics, which trial_expired marks,
+  # is_vpn is on every answer but a capped one, the basics, which cap_reached marks,
   # and there it reads nil, never false.
   def assert_is_vpn(tier, fixture)
     raw = fixture[:raw]
     if raw.key?('is_vpn')
       assert_includes [true, false], raw['is_vpn'], "#{tier}: is_vpn must be a real boolean"
     else
-      assert_equal true, raw['trial_expired'], "#{tier}: is_vpn is absent from a free key's basics alone"
+      assert_equal true, raw['cap_reached'], "#{tier}: is_vpn is absent from a capped answer alone"
       assert_nil fixture[:result].is_vpn, "#{tier}: an absent is_vpn must read nil, never false"
       refute fixture[:result].included?(:is_vpn), "#{tier}: an absent is_vpn must not be included"
     end

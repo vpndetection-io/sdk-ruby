@@ -31,7 +31,7 @@ module VPNDetection
     #   and a key of blanks alone is no key.
     # @param cache [Boolean] pass false to disable caching.
     # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds; an
-    #   answer marked trial_expired or cap_reached stays a minute at most.
+    #   answer marked cap_reached stays a minute at most, and raises on every hit.
     # @param concurrency [Integer] batch requests - chunks of up to 1000 addresses - in flight during a batch, from 1.
     # @param retries [Integer] extra attempts for a transient failure, from 0. Each
     #   waits the server's `Retry-After` when it sent one of at most about 24.8
@@ -85,6 +85,14 @@ module VPNDetection
     # A bogon is answered locally and never reaches the network. Everything else
     # is served, then cached for this instance.
     #
+    # An answer carrying `cap_reached: true`, from a key whose organization's
+    # lookups with every field are used, is never returned: it raises
+    # `:quota_exceeded`, not retryable, with status 200, and the error's
+    # {Error#result} is the answer, which has the basics. A cached one raises
+    # again on every call until it goes stale, which is at most a minute. No
+    # option turns it off; rescue the error to carry on. A bogon and an answer
+    # to no key never raise it.
+    #
     # @param retries [Integer, nil] extra attempts, for THIS call only.
     # @param timeout [Numeric, nil] seconds each attempt may take, for THIS call only.
     # @param user_agent [String, nil] the `User-Agent` of the request you are
@@ -94,6 +102,7 @@ module VPNDetection
     #   from the address's plain answer and from another agent's. A bogon is still
     #   answered locally, with no `user_agent`.
     # @raise [ArgumentError] for a `user_agent` that is not a String.
+    # @raise [Error] `:quota_exceeded` for a capped answer, as above.
     def lookup(ip, retries: nil, timeout: nil, user_agent: nil)
       # Here as well as in the transport: a bogon or a cached answer returns before any request.
       Transport.checked_timeout(timeout) unless timeout.nil?
@@ -106,21 +115,21 @@ module VPNDetection
       key = key_of(ip, agent)
       loop do
         hit = @cache&.get(key)
-        return hit unless hit.nil?
+        return answered(hit) unless hit.nil?
 
         flight, leader = board(key)
-        return fetch(ip, agent, retries, timeout) if flight.nil?
+        return answered(fetch(ip, agent, retries, timeout)) if flight.nil?
 
         if leader
           # Read once more now the address is boarded: a leader that landed
           # between the miss above and boarding has already cached its answer.
           hit = @cache.get(key)
-          return unboard(key, flight, :served, hit) unless hit.nil?
+          return answered(unboard(key, flight, :served, hit)) unless hit.nil?
 
-          return lead(key, flight) { fetch(ip, agent, retries, timeout) }
+          return answered(lead(key, flight) { fetch(ip, agent, retries, timeout) })
         end
         state, value = flight.wait
-        return value if state == :served
+        return answered(value) if state == :served
         raise value if state == :failed
         # :abandoned - its leader never finished, so this caller asks again.
       end
@@ -138,12 +147,14 @@ module VPNDetection
     # otherwise be told where it used to be.
     #
     # @param user_agent [String, nil] as {#lookup} takes it.
+    # @raise [Error] `:quota_exceeded` for a capped answer, as {#lookup} does.
     def my_ip(retries: nil, timeout: nil, user_agent: nil)
       Retries.checked_count(retries) unless retries.nil?
       agent = Transport.checked_user_agent(user_agent)
-      Retries.with_retries(retries || @retries) do
+      result = Retries.with_retries(retries || @retries) do
         Transport.lookup_result(@transport.myip_request(timeout: timeout, user_agent: agent).run)
       end
+      answered(result)
     end
 
     # What this client's key is entitled to, and how much of it has been used.
@@ -182,10 +193,12 @@ module VPNDetection
     # to line two lists up. An address that fails carries its error as its value,
     # so one bad entry cannot lose the rest of the answers: the API reports a
     # per-entry failure with the status the single lookup would have answered,
-    # and a chunk that fails as a whole marks every address in it. The batch
-    # endpoint needs a paid plan: without a key every address in a request of
-    # two or more carries an `:unauthorized` error, and a free-plan key's
-    # request of two or more a `:bad_request` (HTTP 402). A request of one
+    # and a chunk that fails as a whole marks every address in it. So does an
+    # entry carrying `cap_reached: true`, whose value is the `:quota_exceeded`
+    # {#lookup} would raise, with its {Error#result}, fresh or from the cache.
+    # The batch endpoint needs a paid plan: without a key every address in a
+    # request of two or more carries an `:unauthorized` error, and a free-plan
+    # key's request of two or more a `:bad_request` (HTTP 402). A request of one
     # address is answered as its lookup would be.
     #
     # @param concurrency [Integer, nil] chunks in flight, for THIS batch only.
@@ -226,7 +239,7 @@ module VPNDetection
 
       addresses.each do |ip|
         hit = Bogon.bogon?(ip) ? Bogon.result(ip) : @cache&.get(key_of(ip, agents[ip]))
-        hit.nil? ? pending << ip : answers[ip] = hit
+        hit.nil? ? pending << ip : answers[ip] = entry_of(hit)
       end
       # Boarded before any chunk is built, so a lookup arriving meanwhile waits
       # for this batch; an address and agent already in flight is not sent again.
@@ -334,6 +347,20 @@ module VPNDetection
       unboard(key, flight, :abandoned)
     end
 
+    # What a call hands back for an answer: the answer, or, when it carries
+    # `cap_reached`, the `:quota_exceeded` it raises. The cache keeps the answer
+    # itself, so each hit raises again.
+    def answered(result)
+      raise Error.capped(result) if result.cap_reached?
+
+      result
+    end
+
+    # A batch entry's value for an answer: the answer, or the error a capped one is.
+    def entry_of(result)
+      result.cap_reached? ? Error.capped(result) : result
+    end
+
     def fetch(ip, agent, retries, timeout)
       result = Retries.with_retries(retries || @retries) do
         Transport.lookup_result(@transport.lookup_request(ip, timeout: timeout, user_agent: agent).run)
@@ -379,7 +406,7 @@ module VPNDetection
       chunk.to_h do |ip|
         answer = batch_answer(ip, body)
         @cache&.set(key_of(ip, agents[ip]), answer) if answer.is_a?(Result)
-        [ip, answer]
+        [ip, answer.is_a?(Result) ? entry_of(answer) : answer]
       end
     rescue Error => e
       return chunk.to_h { |ip| [ip, e] } unless e.retryable? && attempts[chunk] < retries
@@ -396,6 +423,7 @@ module VPNDetection
     # answer or error, or, when its leader never finished, its own lookup.
     def joined_answer(ip, agent, flight, retries, timeout)
       state, value = flight.wait
+      return entry_of(value) if state == :served
       return value unless state == :abandoned
 
       lookup(ip, retries: retries, timeout: timeout, user_agent: agent)
