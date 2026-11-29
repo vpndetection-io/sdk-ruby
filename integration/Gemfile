@@ -5,7 +5,7 @@
 # `path:` here would make every test pass against the working tree instead.
 source 'https://rubygems.org'
 
-gem 'vpndetection', '~> 5.0'
+gem 'vpndetection', '~> 6.0'
 
 # minitest 6 is untried here, and the 3.3 floor no longer excludes it.
 gem 'minitest', '~> 5.25'
