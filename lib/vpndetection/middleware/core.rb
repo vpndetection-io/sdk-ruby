@@ -72,9 +72,9 @@ module VPNDetection
       #   only be `not_bot`. One address is looked up with at most
       #   {MAX_AGENTS_PER_ADDRESS} crawler agents an hour: past those, the lookup
       #   sends none, and the request passes as a crawler only where the answer's
-      #   `bot.verified` is true. A keyless client, or a free key past its
-      #   organization's full answers for the day, never gets a verdict, so nothing is let through there, and that is
-      #   warned of once under `on_missing_field`.
+      #   `bot.verified` is true. A free key never gets a verdict, which is a paid
+      #   plan's, so nothing is let through there, and that is warned of once
+      #   under `on_missing_field`.
       # @option options [#error] :logger where a capped lookup is logged, at error level
       #   (see {#evaluate}); a Logger on standard error where none is given.
       def initialize(default_ip_selector, user_agent_of = DEFAULT_USER_AGENT, **options)
@@ -115,9 +115,10 @@ module VPNDetection
       # condition naming a member the plan does not serve, with
       # `on_missing_field: :raise`.
       #
-      # A capped answer is a failed lookup: the client raised `:quota_exceeded`
-      # for it, so nothing is attached, no condition is evaluated, and the
-      # request passes unless `fail_closed` refuses it. It is logged at error
+      # A lookup the client raises `:quota_exceeded` for, a spent quota, is a
+      # failed lookup too: nothing is attached, no condition is evaluated, and
+      # the request passes unless `fail_closed` refuses it. An answer that ever
+      # carries `cap_reached` raises the same way and is also logged at error
       # level, naming `quota_exceeded`, at most once a minute per middleware,
       # since every request it caps would otherwise log; a request that is not
       # capped logs nothing.
@@ -215,18 +216,17 @@ module VPNDetection
       end
 
       # An agent went with the lookup and the served answer carries no verdict:
-      # a keyless client, or a free key past its organization's full answers for
-      # the day, is never answered one,
+      # a free key is never answered one, as it is a paid plan's,
       # so allow_bots lets no crawler through.
       def report_unanswered_agent(result)
         return if @on_missing_field == :ignore || result.included?(:user_agent)
 
         report('allow_bots sends the request\'s User-Agent, but the answer carries no user_agent ' \
                'verdict, which your plan does not include, so no crawler is let through. A key on ' \
-               'a paid plan, or a free key within its full answers for the day, is answered one.')
+               'a paid plan is answered one.')
       end
 
-      # A capped answer: the error that carries one. A keyless day spent is a
+      # A capped answer: the error that carries one. A spent quota is a
       # `:quota_exceeded` too, and carries none.
       def log_capped(error)
         return unless error.kind == :quota_exceeded && !error.result.nil?
@@ -234,7 +234,7 @@ module VPNDetection
 
         (@logger ||= Logger.new($stderr, progname: 'vpndetection')).error(
           "lookups are failing with #{error.kind}: #{error.message}. Until the organization's " \
-          'allowance resets or is raised, each request passes with no answer attached.'
+          'quota resets or its overage cap is raised, each request passes with no answer attached.'
         )
       end
 

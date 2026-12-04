@@ -150,22 +150,20 @@ module Staging
   # of the same tier would cost no request either, but the fixture also carries
   # what the wire said, which the client does not keep.
   #
-  # A key whose organization's lookups with every field are used is answered the
-  # basics, and that raises `quota_exceeded` carrying them: the free key's may be
-  # past its day. Its answer is then the error's `result`, and `raised` is the
-  # error, which no other tier's key may be.
+  # A key whose organization's quota is spent gets a 429 without Retry-After until
+  # the quota resets, which the client raises as `quota_exceeded` and never
+  # retries: the free key's may be. There is then no answer to read, so the test
+  # skips, and no other tier's key may be spent.
   def answer_for(rung)
     @answers ||= {}
     @answers[rung[:tier]] ||= begin
-      raised = nil
       result =
         begin
           client_for(rung).lookup(PROBE)
         rescue VPNDetection::Error => e
-          raise unless rung[:tier] == 'free' && e.kind == :quota_exceeded && e.result
+          raise unless rung[:tier] == 'free' && e.kind == :quota_exceeded
 
-          raised = e
-          e.result
+          raise Minitest::Skip, "the free key's quota is spent, so it has no answer until the quota resets"
         end
       # Checked here rather than in one test, so no comparison anywhere can be
       # made against a tier that silently ran unauthenticated: an unsent key
@@ -175,7 +173,7 @@ module Staging
         raise "#{rung[:tier]}: the key never reached the wire"
       end
 
-      { rung: rung, result: result, raw: result.raw, raised: raised }
+      { rung: rung, result: result, raw: result.raw }
     end
   end
 end
@@ -207,15 +205,13 @@ module StagingAssertions
     assert_kind_of String, raw['asn']['type'], "#{tier}: asn.type must be a string" if raw['asn']&.key?('type')
   end
 
-  # is_vpn is on every answer but a capped one, the basics, which cap_reached marks,
-  # and there it reads nil, never false.
+  # is_vpn is on every served answer; where one leaves it out it reads nil, never false.
   def assert_is_vpn(tier, fixture)
     raw = fixture[:raw]
     if raw.key?('is_vpn')
       assert_includes [true, false], raw['is_vpn'], "#{tier}: is_vpn must be a real boolean"
       assert_equal raw['is_vpn'], fixture[:result].is_vpn, "#{tier}: is_vpn disagrees with the wire"
     else
-      assert_equal true, raw['cap_reached'], "#{tier}: is_vpn is absent from a capped answer alone"
       assert_nil fixture[:result].is_vpn, "#{tier}: an absent is_vpn must read nil, never false"
       refute fixture[:result].included?(:is_vpn), "#{tier}: an absent is_vpn must not be included"
     end

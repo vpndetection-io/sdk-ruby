@@ -51,9 +51,9 @@ module VPNDetection
     end
 
     # The generated Configuration applies EVERY security scheme the spec lists,
-    # so a keyless client would send `Authorization: Bearer `, an empty
+    # so a client with no key in code would send `Authorization: Bearer `, an empty
     # `X-Api-Key` and an empty `apikey` query parameter. The API answers 401 to
-    # the first of those, which is not what a keyless caller asked for.
+    # the first of those, which is not what a caller with no key asked for.
     class Config < Configuration
       def initialize(api_key: nil, base_url: DEFAULT_BASE_URL, timeout: DEFAULT_TIMEOUT)
         super()
@@ -326,8 +326,7 @@ module VPNDetection
 
     # The members the spec requires of each answer a lookup, a batch, the
     # entitlement or a database call reads. One that is not nullable must be
-    # there and not null. Every lookup carries `ip`, and `is_vpn` all but a free key's
-    # past its organization's full answers for the day, and a detail's members are as
+    # there and not null. Every lookup carries `ip`, and a detail's members are as
     # optional as the plan makes them.
     # test/client_test.rb holds this to spec/openapi.yaml.
     REQUIRED = {

@@ -13,9 +13,9 @@ module Tiers
   # whichever observable rung sits below it: the first paid tier serves strictly
   # more than no key; every paid plan answers the same fields, so a higher paid
   # tier only keeps what the one under it serves. The free rung's key is on the
-  # free plan: its answer has every field while its organization's lookups of the
-  # UTC day answer them, and the basics after, without `is_vpn`, so it promises
-  # nothing and is never the rung a later one is compared against.
+  # free plan: it answers the core answer on its organization's quota, and a
+  # lookup past the quota is a 429 until it resets, so it promises nothing and is
+  # never the rung a later one is compared against.
   #
   # Field COUNTS are deliberately absent. Pinning "starter answers seven fields"
   # turns a pricing change into a red SDK build; the relation between the tiers
@@ -34,7 +34,7 @@ module Tiers
     RUNGS.first
   end
 
-  # A key on the free plan, with its organization's full answers for the day.
+  # A key on the free plan, answering the core answer on its organization's quota.
   def free
     RUNGS[1]
   end

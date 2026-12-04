@@ -25,7 +25,7 @@ require 'vpndetection/client'
 
 # The official Ruby client library for the VPNDetection API.
 #
-#   client = VPNDetection::Client.new
+#   client = VPNDetection::Client.new(api_key: ENV['VPNDETECTION_API_KEY'])
 #   client.lookup('45.83.91.1').is_vpn   # => true
 module VPNDetection
   # Whether an address is a bogon: private, loopback, link-local, documentation,

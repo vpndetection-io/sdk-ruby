@@ -5,8 +5,7 @@
 # Nothing here pins a field COUNT. The tiers are asserted as a RELATION, each one
 # serving a superset of the tier below it, so a pricing change stays a pricing
 # change instead of arriving as a red SDK build. What a served answer must
-# satisfy on every tier: ip always, and is_vpn unless the answer is a capped
-# one, the basics (cap_reached true), which raises quota_exceeded; a present flag is a real boolean;
+# satisfy on every tier: ip and is_vpn always; a present flag is a real boolean;
 # a field a higher tier serves is ABSENT on a lower one rather than false; a
 # populated detail object carries its documented keys; an empty one means its
 # flag is false.
@@ -47,11 +46,6 @@ class LookupTest < Minitest::Test
       next below = fixture if below.nil?
 
       (tier_fields(below) - fields).each do |field|
-        # A free key past its organization's full answers for the day gets the
-        # basics without is_vpn, which a lookup with no key carries: the relation
-        # cap_reached names, so it holds only when that is true.
-        next if field == 'is_vpn' && fixture[:raw]['cap_reached'] == true
-
         flunk "#{rung[:tier]} drops #{field}, which #{below[:rung][:tier]} serves"
       end
       # Without this a run in which every key resolved to the same plan would
@@ -64,31 +58,31 @@ class LookupTest < Minitest::Test
     end
   end
 
-  # The fields a tier serves: cap_reached marks every answer to a key, and no
-  # other, so it is not one.
+  # The fields a tier serves: cap_reached is a marker, not a field of the answer,
+  # so it is not one.
   def tier_fields(fixture)
     fixture[:raw].keys - ['cap_reached']
   end
 
-  # Its organization's first lookups of the UTC day are answered in full, and the rest as the
-  # basics, without is_vpn, which raises: which a run sees depends on the day's count, and
-  # cap_reached says which.
-  def test_a_free_plan_keys_answer_is_full_or_raises_quota_exceeded_with_the_basics
+  # A free key answers the core answer on its organization's quota: is_vpn, and none of a paid
+  # plan's fields, which read nil, never false. Past the quota the lookup raises quota_exceeded
+  # until the quota resets, and the run skips for want of an answer.
+  def test_a_free_plan_keys_answer_is_the_core_answer
     reason = Tiers.skip_for(Tiers.free)
     skip reason if reason
     fixture = Staging.answer_for(Tiers.free)
     raw = fixture[:raw]
+    result = fixture[:result]
 
-    if (error = fixture[:raised])
-      assert_equal [:quota_exceeded, 200, false], [error.kind, error.status, error.retryable?]
-      assert_equal true, error.result.cap_reached, 'the error carries the basics, marked'
-      assert_equal true, raw['cap_reached']
-    else
-      assert_equal false, raw['cap_reached'], 'a full answer to a key says cap_reached is false'
+    assert_equal false, raw['cap_reached'], 'an answer to a key says cap_reached is false'
+    assert_includes [true, false], raw['is_vpn']
+    assert result.included?(:is_vpn)
+    %w[is_hosting company abuse].each do |paid|
+      refute raw.key?(paid), "the free plan does not answer #{paid}"
     end
-    assert_equal !raw['cap_reached'], raw.key?('is_hosting')
-    assert_equal !raw['cap_reached'], raw.key?('is_vpn')
-    assert_equal raw.key?('is_vpn'), fixture[:result].included?(:is_vpn)
+    assert_nil result.is_hosting, 'a field the plan lacks reads nil, never false'
+    refute result.included?(:is_hosting)
+    assert_equal false, result.hosting?
   end
 
   def test_a_free_plan_keys_batch_of_two_is_refused_as_a_bad_request_once
@@ -114,15 +108,13 @@ class LookupTest < Minitest::Test
 
     answer = client.lookup_batch([Staging::PROBE])[Staging::PROBE]
 
-    # Full, or the capped entry's own error carrying the basics, as a lookup raises it.
+    # The core answer, or, past the quota, the entry's own quota_exceeded, as a lookup raises it.
     if answer.is_a?(VPNDetection::Error)
       assert_equal :quota_exceeded, answer.kind, "a free-plan key's batch of one failed: #{answer.message}"
-      answer = answer.result
-      assert_equal true, answer.cap_reached, 'the error carries the basics, marked'
-    else
-      assert_equal false, answer.cap_reached, 'a full answer to a key says cap_reached is false'
+      skip "the free key's quota is spent, so it has no answer until the quota resets"
     end
-    assert_equal !answer.cap_reached, answer.included?(:is_vpn), 'is_vpn is absent from the basics alone'
+    assert_equal false, answer.cap_reached, 'an answer to a key says cap_reached is false'
+    assert answer.included?(:is_vpn), 'is_vpn is on every answer'
   end
 
   # The one that matters most in Ruby, where nil and false are both falsy: a

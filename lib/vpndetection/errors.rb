@@ -9,12 +9,12 @@ module VPNDetection
   # `:rate_limited` and `:quota_exceeded` both arrive as HTTP 429 and are NOT the
   # same thing. A rate limit is the API protecting itself and carries
   # `Retry-After`; retrying works. A spent quota carries no such header and
-  # retrying will not help until the window rolls over or the limit is raised.
-  # The header is the only thing that distinguishes them.
+  # retrying will not help until the quota resets, or a paid plan's overage cap
+  # is raised. The header is the only thing that distinguishes them.
   #
-  # `:quota_exceeded` is also what an answer carrying `cap_reached: true` raises, with status 200: the
-  # organization's lookups with every field are used and the answer has the basics. Its {#result} is
-  # that answer, so a rescue still has them.
+  # `:quota_exceeded` is also what an answer raises, with status 200, if its
+  # `cap_reached` is ever true. Its {#result} is that answer, so a rescue still
+  # has it.
   class Error < StandardError
     KINDS = %i[
       bad_request unauthorized forbidden rate_limited quota_exceeded server_error network
@@ -27,7 +27,7 @@ module VPNDetection
 
     attr_reader :kind, :status, :retry_after_seconds
 
-    # The {Result} an answer carrying `cap_reached: true` came with, on the `:quota_exceeded` it raises
+    # The {Result} an answer whose `cap_reached` is true came with, on the `:quota_exceeded` it raises
     # (or a batch entry's value); nil on every other error.
     attr_reader :result
 
@@ -63,7 +63,7 @@ module VPNDetection
     # What a response with this status is, whatever its body says.
     def self.kind_for(status, headers)
       case status
-      # Present means transient, absent means an allowance is spent. Nothing
+      # Present means transient, absent means a quota is spent. Nothing
       # else in the response separates the two.
       when 429 then parse_retry_after(header(headers, 'retry-after')).nil? ? :quota_exceeded : :rate_limited
       when 400 then :bad_request
@@ -87,7 +87,7 @@ module VPNDetection
 
     # A per-entry failure inside a successful batch: the status the single lookup
     # would have answered, and its message, with no headers at all - so a 429
-    # here is a spent allowance, which is the only kind the API puts in an entry.
+    # here is a spent quota, which is the only kind the API puts in an entry.
     def self.from_entry(status, message)
       from_status(status.to_i, {}, nil, message: message.to_s)
     end

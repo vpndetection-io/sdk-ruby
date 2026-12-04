@@ -20,14 +20,16 @@ module VPNDetection
   class Client
     # The licensed dataset downloads, for keys that carry the `db.download` scope.
     attr_reader :database
-    # Signing a person in with OAuth, which needs no API key at all.
+    # Signing a person in with OAuth, which is how a program gets a key to build
+    # a client with.
     attr_reader :oauth
 
-    # @param api_key [String, nil] without one a lookup is on the free plan, which
-    #   answers each address's first lookups of the day: `ip`, `is_vpn`, the Tor and
-    #   relay members, `is_anycast`, `hostname`, `location` and `asn`. A free key
-    #   answers your organization's first lookups each day with every field, and
-    #   the basics with no cap. A batch needs a key on a paid plan. It is trimmed,
+    # @param api_key [String, nil] your API key, `ENV['VPNDETECTION_API_KEY']` in
+    #   the examples. A free key answers the core answer on its organization's
+    #   quota: `ip`, `is_bogon`, `is_vpn`, the Tor and relay members, `is_anycast`,
+    #   `hostname`, and `location` and `asn` to the country. Past the quota each
+    #   lookup raises `:quota_exceeded` until the quota resets. The Data plan
+    #   answers every field. A batch needs a key on a paid plan. It is trimmed,
     #   and a key of blanks alone is no key.
     # @param cache [Boolean] pass false to disable caching.
     # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds; an
@@ -85,24 +87,25 @@ module VPNDetection
     # A bogon is answered locally and never reaches the network. Everything else
     # is served, then cached for this instance.
     #
-    # An answer carrying `cap_reached: true`, from a key whose organization's
-    # lookups with every field are used, is never returned: it raises
-    # `:quota_exceeded`, not retryable, with status 200, and the error's
-    # {Error#result} is the answer, which has the basics. A cached one raises
-    # again on every call until it goes stale, which is at most a minute. No
-    # option turns it off; rescue the error to carry on. A bogon and an answer
-    # to no key never raise it.
+    # A spent quota raises `:quota_exceeded`, a 429 without `Retry-After` that
+    # is never retried, until the quota resets.
+    #
+    # If an answer ever has `cap_reached` true, it is never returned
+    # either: it raises `:quota_exceeded`, not retryable, with status 200, and
+    # the error's {Error#result} is the answer. A cached one raises again on
+    # every call until it goes stale, which is at most a minute. No option turns
+    # it off; rescue the error to carry on. A bogon never raises it.
     #
     # @param retries [Integer, nil] extra attempts, for THIS call only.
     # @param timeout [Numeric, nil] seconds each attempt may take, for THIS call only.
     # @param user_agent [String, nil] the `User-Agent` of the request you are
-    #   deciding on. With every field (a paid plan, or a free key's full answers
-    #   for the day) the answer then carries {Result#user_agent}: the agent it
-    #   names, and whether this address bears that out. An empty one is none. An answer with one is cached apart
+    #   deciding on. With every field (the Data plan) the answer then carries
+    #   {Result#user_agent}: the agent it names, and whether this address bears
+    #   that out. An empty one is none. An answer with one is cached apart
     #   from the address's plain answer and from another agent's. A bogon is still
     #   answered locally, with no `user_agent`.
     # @raise [ArgumentError] for a `user_agent` that is not a String.
-    # @raise [Error] `:quota_exceeded` for a capped answer, as above.
+    # @raise [Error] `:quota_exceeded` for a spent quota or a capped answer, as above.
     def lookup(ip, retries: nil, timeout: nil, user_agent: nil)
       # Here as well as in the transport: a bogon or a cached answer returns before any request.
       Transport.checked_timeout(timeout) unless timeout.nil?
@@ -138,7 +141,7 @@ module VPNDetection
     # Classify the address this client is calling from.
     #
     # The same answer {#lookup} would give for that address, at the same cost
-    # against your allowance. The address is the one our edge observed, so a
+    # against your organization's quota. The address is the one our edge observed, so a
     # call made through a proxy or a VPN reports the exit it left through -
     # usually the point of asking.
     #
@@ -147,7 +150,7 @@ module VPNDetection
     # otherwise be told where it used to be.
     #
     # @param user_agent [String, nil] as {#lookup} takes it.
-    # @raise [Error] `:quota_exceeded` for a capped answer, as {#lookup} does.
+    # @raise [Error] `:quota_exceeded` for a spent quota or a capped answer, as {#lookup} does.
     def my_ip(retries: nil, timeout: nil, user_agent: nil)
       Retries.checked_count(retries) unless retries.nil?
       agent = Transport.checked_user_agent(user_agent)
@@ -163,14 +166,14 @@ module VPNDetection
     # {#my_ip} and means something quite different: one is which address you are
     # calling FROM, the other is what the key you are calling WITH may spend.
     #
-    # Unlike a lookup there is no useful unauthenticated answer, so a client
-    # built without an API key gets an unauthorized error rather than a partial
-    # one.
+    # A client built without an API key gets an unauthorized error here, as
+    # there is no plan to report.
     #
-    # Usage counts against the ALLOWANCE WINDOW - on a paid plan the
-    # anniversary of the subscription, not the calendar month and not the
-    # billing period, and on the free plan the UTC day - and it is the
-    # same number a lookup is gated on. It can lag by a few seconds, because
+    # Usage counts against your organization's quota, from `window_start` to
+    # `window_end`, and it is the same number a lookup is gated on.
+    # `hard_limit` is where answers stop (on the free plan, the quota); nil
+    # means never, the normal state of a paid plan with no overage cap, which is
+    # not the same as zero. It can lag by a few seconds, because
     # requests are counted in memory and flushed in aggregate.
     #
     # Deliberately NOT cached: the whole point is what has been spent, and a
@@ -194,12 +197,12 @@ module VPNDetection
     # so one bad entry cannot lose the rest of the answers: the API reports a
     # per-entry failure with the status the single lookup would have answered,
     # and a chunk that fails as a whole marks every address in it. So does an
-    # entry carrying `cap_reached: true`, whose value is the `:quota_exceeded`
+    # entry whose `cap_reached` is true, whose value is the `:quota_exceeded`
     # {#lookup} would raise, with its {Error#result}, fresh or from the cache.
-    # The batch endpoint needs a paid plan: without a key every address in a
-    # request of two or more carries an `:unauthorized` error, and a free-plan
-    # key's request of two or more a `:bad_request` (HTTP 402). A request of one
-    # address is answered as its lookup would be.
+    # The batch endpoint needs a paid plan: a free-plan key's request of two or
+    # more addresses carries a `:bad_request` on each (HTTP 402). A request of
+    # one address is answered as its lookup would be. A quota that runs out part
+    # way through a batch gives each remaining address a `:quota_exceeded`.
     #
     # @param concurrency [Integer, nil] chunks in flight, for THIS batch only.
     #   Anything but an Integer from 1 is refused as `:bad_request` before any

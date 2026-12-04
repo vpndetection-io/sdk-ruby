@@ -23,9 +23,9 @@ module VPNDetection
   # one of their API keys so nobody pastes a key by hand. Only a registered
   # client ID works; they are issued on request from support@vpndetection.io.
   #
-  # No request made here carries the API key this client was built with, and a
-  # client built without one works exactly the same. Every method that makes a
-  # request takes `timeout:`, seconds per attempt, for that call alone.
+  # No request made here carries the API key this client was built with. Every
+  # method that makes a request takes `timeout:`, seconds per attempt, for that
+  # call alone.
   #
   # An app that can take a browser redirect signs the person in with the
   # authorization code flow instead: {#authorization_url} with a {#create_pkce}

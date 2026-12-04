@@ -33,9 +33,9 @@ module VPNDetection
     DETAIL_LISTS = %w[web].freeze
 
     # Where the address is, and the AS announcing it: every answer carries both,
-    # with or without a key, each member present, an empty string or AS 0 where
-    # nothing is known. The location's finer members, from `region` down, and the
-    # AS's `type` are a paid plan's, and absent on an answer without them.
+    # each member present, an empty string or AS 0 where nothing is known. The
+    # location's finer members, from `region` down, and the AS's `type` are a
+    # paid plan's, and absent on an answer without them.
     LOCATION = %w[
       continent continent_name country country_name timezone currency_code currency_name currency_symbol
       flag_emoji flag_unicode region region_code city postal_code latitude longitude accuracy_radius
@@ -85,9 +85,8 @@ module VPNDetection
     end
 
     # Whether the address is VPN infrastructure, or nil when the answer does not
-    # carry it. Absent from a capped answer, which has the basics and
-    # `cap_reached` true: a nil, or a false from {#vpn?}, then means "not in
-    # this answer", never "not a VPN".
+    # carry it. A nil, or a false from {#vpn?}, means "not in this answer",
+    # never "not a VPN".
     def is_vpn
       @raw['is_vpn']
     end
@@ -111,7 +110,7 @@ module VPNDetection
     end
 
     # Whether the address is a privacy relay egress, or nil when your plan does
-    # not include it. Every answer, with or without a key.
+    # not include it. Every answer.
     def is_relay
       @raw['is_relay']
     end
@@ -122,7 +121,7 @@ module VPNDetection
     end
 
     # Whether the address is a Tor node, or nil when your plan does not include
-    # it. Every answer, with or without a key.
+    # it. Every answer.
     def is_tor
       @raw['is_tor']
     end
@@ -203,7 +202,7 @@ module VPNDetection
 
     # Whether the address is announced from many places at once, as a public
     # DNS resolver's or a CDN's edge is, or nil when your plan does not include
-    # it. Every answer, with or without a key.
+    # it. Every answer.
     def is_anycast
       @raw['is_anycast']
     end
@@ -300,12 +299,12 @@ module VPNDetection
       @raw['hosting']
     end
 
-    # Detail for `is_relay`. Every answer, with or without a key.
+    # Detail for `is_relay`. Every answer.
     def relay
       @raw['relay']
     end
 
-    # Detail for `is_tor`. Every answer, with or without a key.
+    # Detail for `is_tor`. Every answer.
     def tor
       @raw['tor']
     end
@@ -393,8 +392,8 @@ module VPNDetection
 
     # Where the address is: continent, country, timezone, the country's
     # currency and flag, as a wire hash (`result.location['country']`). Every
-    # answer, with or without a key; the region, city, postal code, coordinates
-    # and the rest of the finer members on a paid plan.
+    # answer; the region, city, postal code, coordinates and the rest of the
+    # finer members on a paid plan.
     def location
       @raw['location']
     end
@@ -402,8 +401,7 @@ module VPNDetection
     # The AS announcing the address: asn, name, domain, type, prefix, the
     # country its registry assigned it to and the announcement's RPKI status, as
     # a wire hash (`result.asn['name']`), with asn 0 where none does. Every
-    # answer, with or without a key; `type` on a paid plan, and absent without
-    # one.
+    # answer; `type` on a paid plan.
     def asn
       @raw['asn']
     end
@@ -415,7 +413,7 @@ module VPNDetection
     end
 
     # The name the address's reverse DNS (PTR) record points to, an empty string
-    # when it has none. Every answer, with or without a key.
+    # when it has none. Every answer.
     def hostname
       @raw['hostname']
     end
@@ -434,19 +432,17 @@ module VPNDetection
     # where the agent's operator vouches for this address, `spoofed` where it does
     # not, `unverifiable` for a bot nothing published can confirm, or `not_bot`
     # for a browser, an app or a script. Present only when the lookup sent an
-    # agent and the answer has every field (a paid plan, or a free key's full
-    # answers for the day); nil on a bogon, which is answered locally.
+    # agent and the answer has every field (a paid plan); nil on a bogon, which
+    # is answered locally.
     def user_agent
       @raw['user_agent']
     end
 
-    # On every answer to a key, and on no other: false while the answer has every
-    # field, true once its organization's allowance is used (a free key's full
-    # answers for the UTC day, a paid key's quota or overage cap) and the answer
-    # has the basics, without `is_vpn` or the AS's `type`; nil on a keyless or
-    # bogon answer. A lookup, `my_ip` or a batch entry answered so raises
-    # `:quota_exceeded` and never returns it, so it is read from the
-    # error's {Error#result}.
+    # False on every answer that carries it: a key past its organization's quota
+    # is refused with a 429 rather than answered. Nil where the answer does not
+    # carry it, as a bogon's, computed locally, does not. If an answer ever
+    # carries true, a lookup, `my_ip` or a batch entry raises `:quota_exceeded`
+    # and never returns it, so it is read from the error's {Error#result}.
     def cap_reached
       @raw['cap_reached']
     end
