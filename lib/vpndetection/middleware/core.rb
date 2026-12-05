@@ -42,7 +42,7 @@ module VPNDetection
     # How many addresses' agents are remembered at once.
     AGENTS_MAX_ADDRESSES = 10_000
 
-    # The fewest seconds between two logs of a capped lookup, per middleware.
+    # The fewest seconds between two logs of a spent quota, per middleware.
     CAPPED_LOG_EVERY = 60
     private_constant :AGENTS_TTL, :AGENTS_MAX_ADDRESSES, :CAPPED_LOG_EVERY
 
@@ -75,7 +75,7 @@ module VPNDetection
       #   `bot.verified` is true. A free key never gets a verdict, which is a paid
       #   plan's, so nothing is let through there, and that is warned of once
       #   under `on_missing_field`.
-      # @option options [#error] :logger where a capped lookup is logged, at error level
+      # @option options [#error] :logger where a spent quota is logged, at error level
       #   (see {#evaluate}); a Logger on standard error where none is given.
       def initialize(default_ip_selector, user_agent_of = DEFAULT_USER_AGENT, **options)
         Condition.validate!(options[:block_condition])
@@ -117,11 +117,11 @@ module VPNDetection
       #
       # A lookup the client raises `:quota_exceeded` for, a spent quota, is a
       # failed lookup too: nothing is attached, no condition is evaluated, and
-      # the request passes unless `fail_closed` refuses it. An answer that ever
-      # carries `cap_reached` raises the same way and is also logged at error
-      # level, naming `quota_exceeded`, at most once a minute per middleware,
-      # since every request it caps would otherwise log; a request that is not
-      # capped logs nothing.
+      # the request passes unless `fail_closed` refuses it. Every one is also
+      # logged at error level, naming `quota_exceeded`, at most once a minute
+      # per middleware, since every request it refuses would otherwise log: a
+      # key past its quota (a 429 with no answer) and an answer that ever
+      # carries `cap_reached` alike. A failure of any other kind logs nothing.
       def evaluate(request)
         return nil if @skip&.call(request)
 
@@ -144,7 +144,7 @@ module VPNDetection
         begin
           result = @client.lookup(ip, retries: @retries, **(agent ? { user_agent: agent } : {}))
         rescue VPNDetection::Error => e
-          log_capped(e)
+          log_quota_exceeded(e)
           return Lookup.new(blocked: @fail_closed, ip: ip, error: e)
         end
         decide(ip, result, claim)
@@ -226,10 +226,10 @@ module VPNDetection
                'a paid plan is answered one.')
       end
 
-      # A capped answer: the error that carries one. A spent quota is a
-      # `:quota_exceeded` too, and carries none.
-      def log_capped(error)
-        return unless error.kind == :quota_exceeded && !error.result.nil?
+      # A spent quota, whether the answer came capped (the error carries it) or
+      # as a 429 with none: the one loud signal a site that fails open gets.
+      def log_quota_exceeded(error)
+        return unless error.kind == :quota_exceeded
         return unless capped_log_due?
 
         (@logger ||= Logger.new($stderr, progname: 'vpndetection')).error(
@@ -238,7 +238,8 @@ module VPNDetection
         )
       end
 
-      # Whether a minute has passed since this middleware last logged one.
+      # Whether a minute has passed since this middleware last logged one, of
+      # either kind.
       def capped_log_due?
         @capped_lock.synchronize do
           now = @clock.call

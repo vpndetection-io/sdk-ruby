@@ -166,15 +166,17 @@ class MiddlewareTest < Minitest::Test
     assert_match(/\bERROR\b.*quota_exceeded/, err)
   end
 
-  # A keyless day spent is a quota_exceeded too, but it carries no answer, so it is no capped lookup.
-  def test_a_spent_keyless_day_is_not_logged_as_a_capped_lookup
+  # A keyless day spent is a quota_exceeded too, with no answer, and is logged as any spent quota is
+  # (test/quota_log_test.rb holds the rest).
+  def test_a_spent_keyless_day_is_logged_as_a_spent_quota
     log = StringIO.new
     client, = serving({ 'ip' => PUBLIC_IP, 'error' => 'spent' }, status: 429)
     lookup = core(client: client, ip_selector: ->(_r) { PUBLIC_IP }, logger: Logger.new(log)).evaluate(Req.new)
 
     assert_equal :quota_exceeded, lookup.error.kind
     assert_nil lookup.error.result
-    assert_empty log.string
+    assert_equal 1, log.string.lines.length
+    assert_includes log.string, 'quota_exceeded'
   end
 
   def test_a_private_client_address_warns_once_and_never_reaches_the_network
