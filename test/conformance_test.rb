@@ -16,7 +16,7 @@ class ConformanceTest < Minitest::Test
 
   # The keys of a lookup case's `expect` that each give one member's whole value.
   EXPECT_VALUES = %w[
-    vpn hosting dcproxy pubproxy bot location asn carrier satellite ssh smtp web dns_resolver bittorrent
+    vpn hosting dcproxy ispproxy pubproxy bot location asn carrier satellite ssh smtp web dns_resolver bittorrent
     company abuse hostname
   ].freeze
 

@@ -335,6 +335,7 @@ module VPNDetection
       'ClassDetail' => [],
       'BotDetail' => [],
       'ProxyDetail' => [],
+      'IspproxyDetail' => [],
       'PubproxyDetail' => [],
       'CarrierDetail' => [],
       'SatelliteDetail' => [],

@@ -45,7 +45,7 @@ end
 
 ### On the Data plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the four proxy flags as well, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. A lookup raises `:quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap.
+The Data plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the five proxy flags as well, ISP proxies (`is_ispproxy`, with its `ispproxy` detail) among them, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. A lookup raises `:quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap.
 
 ```ruby
 result = client.lookup('45.83.91.1')
@@ -280,7 +280,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags, the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag answers only Tor's and relay's. An answer carries `cap_reached`, false on every answer that has it; one whose `cap_reached` is true raises `:quota_exceeded` with the answer as `result`. A field is present when the answer carries it and `nil` when it does not. `nil` means "not in this answer"; `false` means "we checked, and no".
+A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the five proxy flags (`is_ispproxy` and `ispproxy` among them), the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag answers only Tor's and relay's. An answer carries `cap_reached`, false on every answer that has it; one whose `cap_reached` is true raises `:quota_exceeded` with the answer as `result`. A field is present when the answer carries it and `nil` when it does not. `nil` means "not in this answer"; `false` means "we checked, and no".
 
 ```ruby
 result.hosting?                 # false when absent, for when you only want the flag

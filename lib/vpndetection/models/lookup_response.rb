@@ -49,6 +49,9 @@ module VPNDetection
     # Whether the address was seen in a mobile proxy pool. On a paid plan.
     attr_accessor :is_mobproxy
 
+    # Whether the address is one an ISP proxy service sells or runs on: a proxy server in a datacenter, on address space an internet service provider registers or announces. On a paid plan.
+    attr_accessor :is_ispproxy
+
     # Whether a public proxy, one anyone can connect through, listens on the address or sends its traffic out from it. On a paid plan.
     attr_accessor :is_pubproxy
 
@@ -102,6 +105,9 @@ module VPNDetection
 
     # Detail for `is_mobproxy`. Empty when false. On a paid plan.
     attr_accessor :mobproxy
+
+    # Detail for `is_ispproxy`. Empty when false. On a paid plan.
+    attr_accessor :ispproxy
 
     # Detail for `is_pubproxy`. Empty when false. On a paid plan.
     attr_accessor :pubproxy
@@ -158,6 +164,7 @@ module VPNDetection
         :'is_resproxy' => :'is_resproxy',
         :'is_dcproxy' => :'is_dcproxy',
         :'is_mobproxy' => :'is_mobproxy',
+        :'is_ispproxy' => :'is_ispproxy',
         :'is_pubproxy' => :'is_pubproxy',
         :'is_anycast' => :'is_anycast',
         :'is_carrier' => :'is_carrier',
@@ -176,6 +183,7 @@ module VPNDetection
         :'resproxy' => :'resproxy',
         :'dcproxy' => :'dcproxy',
         :'mobproxy' => :'mobproxy',
+        :'ispproxy' => :'ispproxy',
         :'pubproxy' => :'pubproxy',
         :'carrier' => :'carrier',
         :'satellite' => :'satellite',
@@ -218,6 +226,7 @@ module VPNDetection
         :'is_resproxy' => :'Boolean',
         :'is_dcproxy' => :'Boolean',
         :'is_mobproxy' => :'Boolean',
+        :'is_ispproxy' => :'Boolean',
         :'is_pubproxy' => :'Boolean',
         :'is_anycast' => :'Boolean',
         :'is_carrier' => :'Boolean',
@@ -236,6 +245,7 @@ module VPNDetection
         :'resproxy' => :'ProxyDetail',
         :'dcproxy' => :'ProxyDetail',
         :'mobproxy' => :'ProxyDetail',
+        :'ispproxy' => :'IspproxyDetail',
         :'pubproxy' => :'PubproxyDetail',
         :'carrier' => :'CarrierDetail',
         :'satellite' => :'SatelliteDetail',
@@ -322,6 +332,10 @@ module VPNDetection
         self.is_mobproxy = attributes[:'is_mobproxy']
       end
 
+      if attributes.key?(:'is_ispproxy')
+        self.is_ispproxy = attributes[:'is_ispproxy']
+      end
+
       if attributes.key?(:'is_pubproxy')
         self.is_pubproxy = attributes[:'is_pubproxy']
       end
@@ -392,6 +406,10 @@ module VPNDetection
 
       if attributes.key?(:'mobproxy')
         self.mobproxy = attributes[:'mobproxy']
+      end
+
+      if attributes.key?(:'ispproxy')
+        self.ispproxy = attributes[:'ispproxy']
       end
 
       if attributes.key?(:'pubproxy')
@@ -503,6 +521,7 @@ module VPNDetection
           is_resproxy == o.is_resproxy &&
           is_dcproxy == o.is_dcproxy &&
           is_mobproxy == o.is_mobproxy &&
+          is_ispproxy == o.is_ispproxy &&
           is_pubproxy == o.is_pubproxy &&
           is_anycast == o.is_anycast &&
           is_carrier == o.is_carrier &&
@@ -521,6 +540,7 @@ module VPNDetection
           resproxy == o.resproxy &&
           dcproxy == o.dcproxy &&
           mobproxy == o.mobproxy &&
+          ispproxy == o.ispproxy &&
           pubproxy == o.pubproxy &&
           carrier == o.carrier &&
           satellite == o.satellite &&
@@ -547,7 +567,7 @@ module VPNDetection
     # Calculates hash code according to all attributes.
     # @return [Integer] Hash code
     def hash
-      [ip, is_bogon, is_vpn, is_hosting, is_relay, is_tor, is_cdn, is_bot, is_resproxy, is_dcproxy, is_mobproxy, is_pubproxy, is_anycast, is_carrier, is_satellite, is_ssh, is_smtp, is_web, is_dns_resolver, is_bittorrent, vpn, hosting, relay, tor, cdn, bot, resproxy, dcproxy, mobproxy, pubproxy, carrier, satellite, ssh, smtp, web, dns_resolver, bittorrent, location, asn, company, hostname, abuse, user_agent, cap_reached].hash
+      [ip, is_bogon, is_vpn, is_hosting, is_relay, is_tor, is_cdn, is_bot, is_resproxy, is_dcproxy, is_mobproxy, is_ispproxy, is_pubproxy, is_anycast, is_carrier, is_satellite, is_ssh, is_smtp, is_web, is_dns_resolver, is_bittorrent, vpn, hosting, relay, tor, cdn, bot, resproxy, dcproxy, mobproxy, ispproxy, pubproxy, carrier, satellite, ssh, smtp, web, dns_resolver, bittorrent, location, asn, company, hostname, abuse, user_agent, cap_reached].hash
     end
 
     # Builds the object from hash

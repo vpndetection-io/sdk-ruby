@@ -19,14 +19,14 @@ module VPNDetection
   class Result
     FLAGS = %w[
       is_vpn is_hosting is_relay is_tor is_cdn is_bot is_resproxy is_dcproxy is_mobproxy
-      is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver
+      is_ispproxy is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver
       is_bittorrent
     ].freeze
 
     # The detail object behind each flag that has one; `is_anycast` has none.
     DETAILS = %w[
-      vpn hosting relay tor cdn bot resproxy dcproxy mobproxy pubproxy carrier satellite ssh smtp
-      dns_resolver bittorrent
+      vpn hosting relay tor cdn bot resproxy dcproxy mobproxy ispproxy pubproxy carrier satellite ssh
+      smtp dns_resolver bittorrent
     ].freeze
 
     # The details that are a list of rows rather than one object.
@@ -188,6 +188,19 @@ module VPNDetection
       @raw['is_mobproxy'] == true
     end
 
+    # Whether the address is one an ISP proxy service sells or runs on: a proxy
+    # server in a datacenter, on address space an internet service provider
+    # registers or announces. Nil when your plan does not include it. On a paid
+    # plan.
+    def is_ispproxy
+      @raw['is_ispproxy']
+    end
+
+    # `is_ispproxy` with an absent member read as false.
+    def ispproxy?
+      @raw['is_ispproxy'] == true
+    end
+
     # Whether a public proxy, one anyone can connect through, listens on the
     # address or sends its traffic out from it, or nil when your plan does not
     # include it. On a paid plan.
@@ -336,6 +349,13 @@ module VPNDetection
     # Detail for `is_mobproxy`. On a paid plan.
     def mobproxy
       @raw['mobproxy']
+    end
+
+    # Detail for `is_ispproxy`: provider, provider_name, first_seen, last_seen
+    # and confidence (`high`, `medium` or `low`). provider is an empty string
+    # where the address is unattributed. On a paid plan.
+    def ispproxy
+      @raw['ispproxy']
     end
 
     # Detail for `is_pubproxy`: entry, exit, protocols, num_ports,

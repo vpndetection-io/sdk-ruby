@@ -31,6 +31,7 @@ module Staging
     'resproxy' => { required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num] },
     'dcproxy' => { required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num] },
     'mobproxy' => { required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num] },
+    'ispproxy' => { required: %w[provider provider_name first_seen last_seen confidence] },
     'carrier' => { required: %w[name mcc mnc country confidence] },
     'satellite' => { required: %w[provider provider_name orbit segment country asn confidence] },
     'ssh' => { required: %w[port banner host_key_fp session_ok first_seen last_seen] },
