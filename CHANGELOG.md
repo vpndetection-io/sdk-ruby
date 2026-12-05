@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.1.0 - 2026-12-05
+
+### Features
+
+- ISP Proxy IP: is_ispproxy and ispproxy on every answer ([`a793cca`](https://github.com/vpndetection-io/sdk-ruby/commit/a793ccab481e35f458b963936366702c5c9b0e52))
+- Middleware: log a spent quota (429 quota_exceeded) once a minute ([`086a32c`](https://github.com/vpndetection-io/sdk-ruby/commit/086a32c24e892973bfa5163939454425c1f639a9))
+
 ## 6.0.0 - 2026-11-29
 
 ### Breaking changes
