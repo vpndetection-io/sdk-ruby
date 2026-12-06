@@ -154,8 +154,8 @@ module VPNDetection
       @raw['is_bot'] == true
     end
 
-    # Whether the address was seen in a residential proxy pool, or nil when your
-    # plan does not include it. On a paid plan.
+    # Whether the address was seen in a residential proxy pool in the last 90
+    # days, or nil when your plan does not include it. On a paid plan.
     def is_resproxy
       @raw['is_resproxy']
     end
@@ -166,8 +166,8 @@ module VPNDetection
     end
 
     # Whether the address is one a datacenter proxy service sells or runs on, a
-    # proxy company's own ranges included, or nil when your plan does not
-    # include it. On a paid plan.
+    # proxy company's own ranges included, seen in the last 90 days, or nil when
+    # your plan does not include it. On a paid plan.
     def is_dcproxy
       @raw['is_dcproxy']
     end
@@ -177,8 +177,8 @@ module VPNDetection
       @raw['is_dcproxy'] == true
     end
 
-    # Whether the address was seen in a mobile proxy pool, or nil when your plan
-    # does not include it. On a paid plan.
+    # Whether the address was seen in a mobile proxy pool in the last 90 days,
+    # or nil when your plan does not include it. On a paid plan.
     def is_mobproxy
       @raw['is_mobproxy']
     end
@@ -190,8 +190,8 @@ module VPNDetection
 
     # Whether the address is one an ISP proxy service sells or runs on: a proxy
     # server in a datacenter, on address space an internet service provider
-    # registers or announces. Nil when your plan does not include it. On a paid
-    # plan.
+    # registers or announces, listed in the last 90 days. Nil when your plan does
+    # not include it. On a paid plan.
     def is_ispproxy
       @raw['is_ispproxy']
     end
