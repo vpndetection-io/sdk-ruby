@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.1.1 - 2026-12-07
+
+### Fixes
+
+- Read a nil timeout as the default, and refuse a bad cache option or a batch concurrency of false ([`03fcde2`](https://github.com/vpndetection-io/sdk-ruby/commit/03fcde237211172e8d2833d53c6117dc2f8af8aa))
+- Middleware: read nil timeout and retries as its own defaults, and refuse a condition that cannot work when built ([`5306e68`](https://github.com/vpndetection-io/sdk-ruby/commit/5306e6881926a42c035334eb478e612c5fbe2389))
+- Spec 2026.12.05.2: a proxy flag turns false 90 days after the last sighting ([`274c380`](https://github.com/vpndetection-io/sdk-ruby/commit/274c380e189a1bdeabb28af2bee0f5c56c9056e0))
+
 ## 6.1.0 - 2026-12-05
 
 ### Features
