@@ -80,16 +80,16 @@ module VPNDetection
       def initialize(default_ip_selector, user_agent_of = DEFAULT_USER_AGENT, **options)
         Condition.validate!(options[:block_condition])
         @condition = options[:block_condition]
-        @selector = options[:ip_selector] || default_ip_selector
+        @selector = callable(options[:ip_selector], :ip_selector) || default_ip_selector
         @allow_bots = options.fetch(:allow_bots, false) == true
         @user_agent_of = user_agent_of
         @agents = @allow_bots ? CrawlerAgents.new : nil
         @fail_closed = options.fetch(:fail_closed, false)
         @on_missing_field = options.fetch(:on_missing_field, :warn)
-        @skip = options[:skip]
+        @skip = callable(options[:skip], :skip)
         @on_warn = options[:on_warn]
-        @retries = options.fetch(:retries, DEFAULT_RETRIES)
-        Retries.checked_count(@retries) unless @retries.nil?
+        # nil is unset: this middleware's 0, not the client's 2 (6.1.0 retried a 500 twice).
+        @retries = options[:retries].nil? ? DEFAULT_RETRIES : Retries.checked_count(options[:retries])
         @warned = {}
         @logger = options[:logger]
         @capped_lock = Mutex.new
@@ -99,7 +99,7 @@ module VPNDetection
         @client = options[:client] || Client.new(
           api_key: options[:api_key],
           **{ base_url: options[:base_url] }.compact,
-          timeout: options.fetch(:timeout, DEFAULT_TIMEOUT)
+          timeout: options[:timeout].nil? ? DEFAULT_TIMEOUT : options[:timeout]
         )
       end
 
@@ -151,6 +151,14 @@ module VPNDetection
       end
 
       private
+
+      # `value` when it answers `call`, nil when none was given; anything else is
+      # refused here, or every request would raise NoMethodError.
+      def callable(value, name)
+        return value if value.nil? || value.respond_to?(:call)
+
+        raise ArgumentError, "vpndetection: #{name} must respond to call, not #{value.inspect}"
+      end
 
       def unresolved
         warn_once(

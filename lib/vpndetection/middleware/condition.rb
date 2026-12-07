@@ -55,16 +55,21 @@ module VPNDetection
         missing
       end
 
-      # Refuse a condition that constrains nothing.
+      # Refuse a condition that cannot work, where the middleware is built.
       #
-      # Ignoring `false` means `{ is_vpn: false }` and `{}` have no terms left
-      # to satisfy, so they would match every answer and block all traffic.
-      # Nobody writes that on purpose, and failing when the middleware is built
-      # beats discovering it in production.
+      # One that constrains nothing: ignoring `false` means `{ is_vpn: false }`
+      # and `{}` have no terms left to satisfy, so they would match every answer
+      # and block all traffic, and so would a bound with no limit set. Nobody
+      # writes that on purpose, and failing when the middleware is built beats
+      # discovering it in production. And one that would raise on every request
+      # instead: a condition that is no Hash, or a bound whose limit is no number
+      # (6.1.0 built each of them, and a NaN limit blocked every answer).
       def validate!(condition)
         return if condition.nil?
 
         wrap(condition).each do |one|
+          check_shape!(one, condition)
+          check_limits!(one, '')
           next unless constraint_count(one).zero?
 
           raise ArgumentError,
@@ -74,14 +79,49 @@ module VPNDetection
         end
       end
 
-      # How many leaf constraints a condition actually carries.
+      # How many leaf constraints a condition actually carries. A bound counts one
+      # when it sets a limit, and none when every limit is nil.
       def constraint_count(condition)
         case condition
         when nil, false then 0
         when Hash
-          bound?(condition) ? 1 : condition.values.sum { |v| constraint_count(v) }
+          bound?(condition) ? (condition.values.all?(&:nil?) ? 0 : 1) : condition.values.sum { |v| constraint_count(v) }
         when Array then condition.sum { |v| constraint_count(v) }
         else 1
+        end
+      end
+
+      # A condition is a Hash, or a list of them. `nil` and `false` are Hashes' kin
+      # here: they constrain nothing, which the caller says next.
+      def check_shape!(one, condition)
+        return if one.is_a?(Hash) || one.nil? || false.equal?(one)
+
+        raise ArgumentError,
+              "vpndetection: block_condition must be a Hash or a list of them, not #{condition.inspect}"
+      end
+
+      # Every bound, at any depth, sets a limit, and each limit it sets is a finite
+      # number. A bound with no limit is no term, which narrows nothing: a limit read
+      # from a setting that came back nil must not quietly widen what is blocked.
+      def check_limits!(value, path)
+        case value
+        when Array then value.each { |entry| check_limits!(entry, path) }
+        when Hash
+          return check_bound!(value, path) if bound?(value)
+
+          value.each { |member, want| check_limits!(want, "#{path}#{member}.") }
+        end
+      end
+
+      def check_bound!(bound, path)
+        where = path.empty? ? 'a bound' : "the bound #{path.chomp('.')}"
+        raise ArgumentError, "vpndetection: block condition #{where} sets no limit: #{bound.inspect}" if bound.values.all?(&:nil?)
+
+        bound.each do |key, limit|
+          next if limit.nil? || (limit.is_a?(Numeric) && limit.real? && limit.finite?)
+
+          raise ArgumentError,
+                "vpndetection: block condition #{where} has a #{key} that is not a finite number: #{limit.inspect}"
         end
       end
 
