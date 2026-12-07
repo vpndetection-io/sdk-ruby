@@ -18,11 +18,25 @@ module VPNDetection
     # The longest a capped answer is held, in seconds.
     REDUCED_TTL = 60
 
+    # The shortest TTL held, in seconds: below a millisecond an entry is stale
+    # before a second lookup can reach it, so the cache would keep nothing.
+    SHORTEST_TTL = 0.001
+
+    # Refused here, when the client is built, with the option's own name: TTL 0 and
+    # 1 ns built a cache that kept nothing, nil built and then raised a raw
+    # TypeError on every lookup, and a size of 1.5 or "5" was cut with `to_i`
+    # (6.1.0).
     def initialize(max_size:, ttl:)
-      raise ArgumentError, 'cache_max_size must be positive' unless max_size.to_i.positive?
+      unless max_size.is_a?(Integer) && max_size >= 1
+        raise ArgumentError, "cache_max_size must be an Integer from 1, not #{max_size.inspect}"
+      end
+      unless ttl.is_a?(Numeric) && ttl.real? && ttl.finite? && ttl >= SHORTEST_TTL
+        raise ArgumentError,
+              "cache_ttl must be a finite number of seconds from #{SHORTEST_TTL}, not #{ttl.inspect}"
+      end
 
       @ttl = ttl
-      @store = LruRedux::TTL::ThreadSafeCache.new(max_size.to_i, ttl)
+      @store = LruRedux::TTL::ThreadSafeCache.new(max_size, ttl)
     end
 
     def get(key)

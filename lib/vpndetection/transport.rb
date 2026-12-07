@@ -62,7 +62,8 @@ module VPNDetection
         self.host = uri.port == uri.default_port ? uri.host : "#{uri.host}:#{uri.port}"
         self.base_path = uri.path
         self.access_token = Transport.checked_key(api_key)
-        self.timeout = timeout.nil? ? nil : Transport.checked_timeout(timeout)
+        # nil is unset, as it is on every call: the default, never no bound. 0 is curl's no bound.
+        self.timeout = timeout.nil? ? DEFAULT_TIMEOUT : Transport.checked_timeout(timeout)
       end
 
       def auth_settings

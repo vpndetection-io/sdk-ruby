@@ -32,18 +32,22 @@ module VPNDetection
     #   answers every field. A batch needs a key on a paid plan. It is trimmed,
     #   and a key of blanks alone is no key.
     # @param cache [Boolean] pass false to disable caching.
-    # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds; an
-    #   answer marked cap_reached stays a minute at most, and raises on every hit.
+    # @param cache_max_size [Integer] answers held at most, from 1.
+    # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds, from
+    #   0.001 and finite; an answer marked cap_reached stays a minute at most,
+    #   and raises on every hit.
     # @param concurrency [Integer] batch requests - chunks of up to 1000 addresses - in flight during a batch, from 1.
     # @param retries [Integer] extra attempts for a transient failure, from 0. Each
     #   waits the server's `Retry-After` when it sent one of at most about 24.8
     #   days, and otherwise a backoff of 250 ms that doubles per retry.
-    # @param timeout [Numeric] seconds one request may take before it is
-    #   abandoned, 0 for no bound. Applies per ATTEMPT, so a retried call may take
+    # @param timeout [Numeric, nil] seconds one request may take before it is
+    #   abandoned, 0 for no bound; nil is the default, 30 seconds. Applies per ATTEMPT, so a retried call may take
     #   longer in total, and every call that takes `retries:` also takes
     #   `timeout:` to override it. A dataset transfer bounds only its connect
     #   phase with it.
-    # @raise [ArgumentError] for an `api_key` with a control character in it.
+    # @raise [ArgumentError] for an `api_key` with a control character in it, and
+    #   for a `cache_max_size` that is not an Integer from 1 or a `cache_ttl` that
+    #   is not a finite number from 0.001, where the cache is on.
     # @raise [ArgumentError] for a `timeout`, here or on any call, that is
     #   negative, not a finite number, or past 2147483 seconds, the longest curl
     #   holds, for a `retries`, here or on any call, that is not an Integer from
@@ -218,7 +222,7 @@ module VPNDetection
     #   it that is not a String.
     # @return [Hash{String => Result, Error}] in the order the addresses were given
     def lookup_batch(ips, concurrency: nil, retries: nil, timeout: nil, user_agents: nil)
-      limit = concurrency || @concurrency
+      limit = concurrency.nil? ? @concurrency : concurrency
       unless concurrency?(limit)
         raise Error.new(:bad_request, "concurrency must be an Integer from 1, not #{limit.inspect}")
       end
