@@ -201,9 +201,9 @@ module VPNDetection
       @raw['is_ispproxy'] == true
     end
 
-    # Whether a public proxy, one anyone can connect through, listens on the
-    # address or sends its traffic out from it, or nil when your plan does not
-    # include it. On a paid plan.
+    # Whether a public proxy, one anyone can connect through, was seen listening
+    # on the address or sending its traffic out from it in the last 90 days, or
+    # nil when your plan does not include it. On a paid plan.
     def is_pubproxy
       @raw['is_pubproxy']
     end
