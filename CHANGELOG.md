@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.1.2 - 2026-12-08
+
+### Fixes
+
+- Middleware: warn of an option it does not read, naming the nearest one ([`45fdd70`](https://github.com/vpndetection-io/sdk-ruby/commit/45fdd70ba4dd5563072ef88d4c5721992abe68fa))
+- Spec 2026.12.06: a public proxy flag turns false 90 days after the last sighting ([`6bc8781`](https://github.com/vpndetection-io/sdk-ruby/commit/6bc87810d7056030006f0b9485a87126078fe142))
+- Middleware: allow_bots sends the agents of 36 more crawlers ([`1e994d4`](https://github.com/vpndetection-io/sdk-ruby/commit/1e994d4babf751e78701c8e161f12905ffa65a82))
+
 ## 6.1.1 - 2026-12-07
 
 ### Fixes
