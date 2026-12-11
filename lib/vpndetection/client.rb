@@ -115,8 +115,9 @@ module VPNDetection
       Transport.checked_timeout(timeout) unless timeout.nil?
       Retries.checked_count(retries) unless retries.nil?
       agent = Transport.checked_user_agent(user_agent)
-      # Judged, cached and sent as the IPv4 address it carries, if it is mapped.
-      ip = Bogon.unmapped(ip)
+      # Judged, cached and sent as the address it carries: the IPv4 one if it is
+      # mapped, an IPv6 one in its canonical text.
+      ip = Bogon.carried(ip)
       return Bogon.result(ip) if Bogon.bogon?(ip)
 
       key = key_of(ip, agent)
@@ -216,8 +217,8 @@ module VPNDetection
     # @param user_agents [Hash{String => String}, nil] the `User-Agent` to send
     #   with each address, keyed by the address as given in `ips`: as
     #   {#lookup}'s `user_agent:`, per address. An address with none, or an empty
-    #   one, is looked up plainly. Where two spellings of one IPv4-mapped address
-    #   carry different agents, the first given is sent.
+    #   one, is looked up plainly. Where two spellings of one address carry
+    #   different agents, the first given is sent.
     # @raise [ArgumentError] for `user_agents` that is not a Hash, or an agent in
     #   it that is not a String.
     # @return [Hash{String => Result, Error}] in the order the addresses were given
@@ -232,15 +233,16 @@ module VPNDetection
         raise ArgumentError, "user_agents must be a Hash of address to agent, not #{user_agents.inspect}"
       end
 
-      # An IPv4-mapped address is sent as the address it carries, once however
-      # many of its spellings were asked, and answered under each one asked.
+      # An IPv4-mapped address, or an IPv6 one in any spelling, is sent as the
+      # address it carries, once however many of its spellings were asked, and
+      # answered under each one asked.
       asked = ips.to_a.uniq
       agents = {}
       asked.each do |ip|
         agent = Transport.checked_user_agent(user_agents&.[](ip))
-        agents[Bogon.unmapped(ip)] ||= agent unless agent.nil?
+        agents[Bogon.carried(ip)] ||= agent unless agent.nil?
       end
-      addresses = asked.map { |ip| Bogon.unmapped(ip) }.uniq
+      addresses = asked.map { |ip| Bogon.carried(ip) }.uniq
       answers = {}
       pending = []
 
@@ -272,7 +274,7 @@ module VPNDetection
 
       # Reinstated in input order: a hydra settles in completion order, and a
       # caller iterating the hash should see what they passed in.
-      asked.to_h { |ip| [ip, answers[Bogon.unmapped(ip)]] }
+      asked.to_h { |ip| [ip, answers[Bogon.carried(ip)]] }
     end
 
     private

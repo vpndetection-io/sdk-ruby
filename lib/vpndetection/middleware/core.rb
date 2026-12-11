@@ -221,12 +221,12 @@ module VPNDetection
 
       # What this request's agent comes to: nil when it names no crawler (or sent
       # none), else a claim whose agent is the one to send, or nil past the
-      # address's bound.
+      # address's bound, which every spelling of the address shares.
       def claim_agent(ip, request)
         agent = @user_agent_of.call(request)
         return nil unless agent.is_a?(String) && !agent.empty? && Middleware.names_crawler?(agent)
 
-        Claim.new(@agents.admit(ip, agent))
+        Claim.new(@agents.admit(Bogon.carried(ip), agent))
       end
 
       def decide(ip, result, claim)
