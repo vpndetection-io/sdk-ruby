@@ -452,7 +452,7 @@ module VPNDetection
     # where the agent's operator vouches for this address, `spoofed` where it does
     # not, `unverifiable` for a bot nothing published can confirm, or `not_bot`
     # for a browser, an app or a script. Present only when the lookup sent an
-    # agent and the answer has every field (a paid plan); nil on a bogon, which
+    # agent and the plan answers it; nil on a bogon, which
     # is answered locally.
     def user_agent
       @raw['user_agent']

@@ -23,7 +23,7 @@ Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package bri
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname` (the reverse DNS name), and country-level `location` and `asn` with the AS's country and RPKI status, its `type` not. Past the quota, each lookup raises `:quota_exceeded` until the quota resets (see [Errors](#errors)). The Data plan answers every field, at the volume you need ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname` (the reverse DNS name), and country-level `location` and `asn` with the AS's country and RPKI status, its `type` not. Past the quota, each lookup raises `:quota_exceeded` until the quota resets (see [Errors](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)).
 
 ```ruby
 require 'vpndetection'
@@ -43,15 +43,15 @@ rescue VPNDetection::Error => e
 end
 ```
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the five proxy flags as well, ISP proxies (`is_ispproxy`, with its `ispproxy` detail) among them, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. A lookup raises `:quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap.
+A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the five proxy flags as well, ISP proxies (`is_ispproxy`, with its `ispproxy` detail) among them, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. A lookup raises `:quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap. A field your plan does not answer is absent from the answer.
 
 ```ruby
 result = client.lookup('45.83.91.1')
 result.is_vpn               # => true
-result.is_hosting           # => true, on a paid plan
-result.vpn['provider']      # => "nordvpn", on a paid plan
+result.is_hosting           # => true, on a plan that answers it
+result.vpn['provider']      # => "nordvpn", on a plan that answers it
 ```
 
 ### Your own address
@@ -67,8 +67,8 @@ Same answer `lookup` would give for that address, and the same cost against your
 
 ```ruby
 acct = client.my_entitlement
-acct.plan.name         # => "Data", what to show
-acct.plan.key          # => "data_4", what to compare against
+acct.plan.name         # => the plan's name, what to show
+acct.plan.key          # => the plan's key, what to compare against
 acct.usage.requests    # => 580
 acct.usage.window_end  # => when the quota resets
 ```
@@ -79,7 +79,7 @@ Show `plan.name` and compare against `plan.key`: a plan's name can change, and i
 
 ### Is that crawler who it says it is?
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer says whose agent it names and whether this address bears that out:
+Pass the `User-Agent` of the request you are deciding on, and on a plan that answers it, the answer says whose agent it names and whether this address bears that out:
 
 ```ruby
 result = client.lookup('66.249.66.1', user_agent: request.user_agent)

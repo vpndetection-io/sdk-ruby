@@ -28,8 +28,8 @@ module VPNDetection
     #   the examples. A free key answers the core answer on its organization's
     #   quota: `ip`, `is_bogon`, `is_vpn`, the Tor and relay members, `is_anycast`,
     #   `hostname`, and `location` and `asn` to the country. Past the quota each
-    #   lookup raises `:quota_exceeded` until the quota resets. The Data plan
-    #   answers every field. A batch needs a key on a paid plan. It is trimmed,
+    #   lookup raises `:quota_exceeded` until the quota resets. A paid plan
+    #   answers more fields. A batch needs a key on a paid plan. It is trimmed,
     #   and a key of blanks alone is no key.
     # @param cache [Boolean] pass false to disable caching.
     # @param cache_max_size [Integer] answers held at most, from 1.
@@ -103,7 +103,7 @@ module VPNDetection
     # @param retries [Integer, nil] extra attempts, for THIS call only.
     # @param timeout [Numeric, nil] seconds each attempt may take, for THIS call only.
     # @param user_agent [String, nil] the `User-Agent` of the request you are
-    #   deciding on. With every field (the Data plan) the answer then carries
+    #   deciding on. On a plan that answers it, the answer then carries
     #   {Result#user_agent}: the agent it names, and whether this address bears
     #   that out. An empty one is none. An answer with one is cached apart
     #   from the address's plain answer and from another agent's. A bogon is still

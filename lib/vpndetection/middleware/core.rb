@@ -81,9 +81,9 @@ module VPNDetection
       #   only be `not_bot`. One address is looked up with at most
       #   {MAX_AGENTS_PER_ADDRESS} crawler agents an hour: past those, the lookup
       #   sends none, and the request passes as a crawler only where the answer's
-      #   `bot.verified` is true. A free key never gets a verdict, which is a paid
-      #   plan's, so nothing is let through there, and that is warned of once
-      #   under `on_missing_field`.
+      #   `bot.verified` is true. A free key never gets a verdict, nor does a key
+      #   whose plan does not answer it, so nothing is let through there, and that
+      #   is warned of once under `on_missing_field`.
       # @option options [#error] :logger where a spent quota is logged, at error level
       #   (see {#evaluate}); a Logger on standard error where none is given.
       #
@@ -272,14 +272,14 @@ module VPNDetection
       end
 
       # An agent went with the lookup and the served answer carries no verdict:
-      # a free key is never answered one, as it is a paid plan's,
+      # a free key is never answered one, nor is a key whose plan does not include it,
       # so allow_bots lets no crawler through.
       def report_unanswered_agent(result)
         return if @on_missing_field == :ignore || result.included?(:user_agent)
 
         report('allow_bots sends the request\'s User-Agent, but the answer carries no user_agent ' \
-               'verdict, which your plan does not include, so no crawler is let through. A key on ' \
-               'a paid plan is answered one.')
+               'verdict, which your plan does not include, so no crawler is let through. A key whose ' \
+               'plan includes it is answered one.')
       end
 
       # A spent quota, whether the answer came capped (the error carries it) or
