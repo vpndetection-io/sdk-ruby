@@ -8,7 +8,7 @@ class CappedTest < Minitest::Test
   include TestHelper
 
   IP = '146.70.116.130'
-  MESSAGE = "the organization's lookups with every field are used; this answer has the basics"
+  MESSAGE = "the organization's quota is used up; this answer has the basics"
 
   CAPPED = {
     'ip' => IP, 'is_relay' => false, 'is_tor' => false, 'relay' => {}, 'tor' => {},

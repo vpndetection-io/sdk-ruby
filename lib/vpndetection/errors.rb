@@ -23,7 +23,7 @@ module VPNDetection
     RETRYABLE = %i[rate_limited server_error network].freeze
 
     # What a capped answer raises with.
-    CAPPED_MESSAGE = "the organization's lookups with every field are used; this answer has the basics"
+    CAPPED_MESSAGE = "the organization's quota is used up; this answer has the basics"
 
     attr_reader :kind, :status, :retry_after_seconds
 
