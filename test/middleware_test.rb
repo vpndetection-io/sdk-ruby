@@ -218,6 +218,15 @@ class MiddlewareTest < Minitest::Test
     assert_match(/names is_hosting/, warnings.last)
   end
 
+  # A zone may hold any text, and a visitor may have written it into a header.
+  def test_the_address_a_warning_names_carries_no_control_character
+    warnings = []
+    core(ip_selector: ->(_r) { "fe80::1%\e[2J\r\n" }, on_warn: ->(m) { warnings << m }).evaluate(Req.new)
+
+    assert_includes warnings.first, 'resolved the client address as fe80::1%\e[2J,'
+    refute_match(/[[:cntrl:]]/, warnings.first)
+  end
+
   def test_a_missing_member_warns_once_or_raises_on_request
     client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
     warnings = []

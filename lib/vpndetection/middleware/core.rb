@@ -146,8 +146,9 @@ module VPNDetection
           # Expected in local development. Anywhere else it means a proxy sits
           # in front and its own address is what reached us. Warned once whatever
           # the address: a header a visitor writes can name a new one every time.
+          # Escaped, since a zone may hold any text, a terminal's escape codes too.
           warn_once(
-            "resolved the client address as #{ip}, which is not a public address. If this " \
+            "resolved the client address as #{ip.dump[1..-2]}, which is not a public address. If this " \
             'application runs behind a proxy or load balancer, configure its trusted-proxy ' \
             "setting or pass an ip_selector that reads your edge's header.",
             key: :non_public_address
