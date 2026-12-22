@@ -352,8 +352,11 @@ module VPNDetection
     end
 
     # Detail for `is_ispproxy`: provider, provider_name, first_seen, last_seen
-    # and confidence (`high`, `medium` or `low`). provider is an empty string
-    # where the address is unattributed. On a paid plan.
+    # and confidence, how sure we are that the address is an ISP proxy: `high`
+    # where we're sure, `medium` where it likely is, and `low` where it may be, on
+    # evidence too weak to block it on alone. provider is an empty string where
+    # the address is unattributed, and names the likely network below `high`
+    # confidence. On a paid plan.
     def ispproxy
       @raw['ispproxy']
     end
