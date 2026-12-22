@@ -11,9 +11,9 @@ module VPNDetection
     # Whether an address is a bogon: private, loopback, link-local,
     # documentation, multicast or otherwise not routable on the public internet,
     # including the IPv6 equivalents and the 6to4 and Teredo ranges that wrap
-    # them.
+    # them. An IPv6 address is judged without its zone (`fe80::1%eth0`).
     def bogon?(ip)
-      addr = parse(ip)
+      addr = parse(unzoned(ip.to_s))
       return false if addr.nil?
 
       addr = addr.native if addr.ipv4_mapped?
@@ -37,13 +37,16 @@ module VPNDetection
     # zeros, the first longest run of two or more zero groups as `::`), since each
     # spelling of one address would be an entry and a request of its own. An IPv4
     # address, an address with a zone or in brackets and a string that is no
-    # address are as given. So is a bogon, whose answer carries that text.
+    # address are as given. So is a bogon, whose answer carries that text, bar an
+    # IPv4-mapped one with no zone.
     #
     # `IPAddr#to_s` writes the canonical text. Its one departure is `::a:b` and
     # `::ffff:a:b` with a dotted tail, and those are a bogon and a mapped address.
     #
     # @api private
     def carried(ip)
+      return ip if ip.to_s.include?('%') && bogon?(ip)
+
       text = unmapped(ip)
       return text unless text.is_a?(String) && text.include?(':') && text.match?(PLAIN_IPV6)
       return text if bogon?(text)
@@ -91,6 +94,17 @@ module VPNDetection
       @v6 ||= Bogons::V6.map { |cidr| IPAddr.new(cidr) }.freeze
     end
 
+    # `text` without its zone, which names the interface a link-local peer came
+    # through and is no part of the address. Cut here, since IPAddr reads a zone of
+    # letters, digits and `_` alone, and an interface can be `br-lan` or
+    # `eth0.100`. A `]` closing a bracketed address stays.
+    def unzoned(text)
+      at = text.index('%')
+      return text if at.nil? || at == text.length - 1 || !text[0, at].include?(':')
+
+      text.start_with?('[') && text.end_with?(']') ? "#{text[0, at]}]" : text[0, at]
+    end
+
     def parse(ip)
       text = ip.to_s
       # IPAddr accepts a prefix, and "10.0.0.0/8" is not an address.
@@ -101,6 +115,6 @@ module VPNDetection
       nil
     end
 
-    private_class_method :v4, :v6, :parse
+    private_class_method :v4, :v6, :parse, :unzoned
   end
 end

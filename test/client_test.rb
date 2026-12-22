@@ -57,6 +57,25 @@ class ClientTest < Minitest::Test
     assert_raises(FrozenError) { result.raw['is_vpn'] = false }
   end
 
+  # A zone names the interface a link-local peer came through and is no part of the address.
+  # IPAddr alone refuses `br-lan` and `eth0.100`, and the API refuses any zone.
+  def test_a_zoned_bogon_is_answered_locally_under_the_text_as_passed
+    calls = stub_lookups({})
+    client = VPNDetection::Client.new
+    zoned = ['fe80::1%eth0', 'fe80::1%br-lan', 'fe80::1%eth0.100', '::ffff:10.0.0.1%eth0', '[fe80::1%br-lan]']
+
+    zoned.each do |ip|
+      result = client.lookup(ip)
+      assert result.bogon?, ip
+      assert_equal ip, result.ip
+    end
+    batched = client.lookup_batch(zoned)
+
+    assert_equal zoned, batched.keys
+    assert_equal zoned, batched.values.map(&:ip)
+    assert_empty calls
+  end
+
   def test_a_served_is_bogon_reaches_the_result
     stub_lookups(
       '8.8.8.8' => { body: { 'ip' => '8.8.8.8', 'is_bogon' => true, 'is_vpn' => false } },
