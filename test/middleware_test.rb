@@ -196,6 +196,28 @@ class MiddlewareTest < Minitest::Test
     assert_match(/not a public address/, warnings.first)
   end
 
+  # A header a visitor writes can name a different private address on every request.
+  def test_corpus_a_non_public_client_address_is_warned_of_once_whatever_the_address
+    c = MIDDLEWARE['bogonWarning']
+    client, calls = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => false })
+    warnings = []
+    subject = core(client: client, ip_selector: SELECTORS.header('CF-Connecting-IP'),
+                   block_condition: { 'is_hosting' => true }, on_warn: ->(m) { warnings << m })
+
+    c['ips'].each do |ip|
+      assert subject.evaluate(Req.new({ 'CF-Connecting-IP' => ip })).result.bogon?, ip
+    end
+
+    assert_equal c['warnings'], warnings.length, c['why']
+    assert_includes warnings.first, c['ips'].first
+    assert_empty calls
+
+    subject.evaluate(Req.new({ 'CF-Connecting-IP' => PUBLIC_IP }))
+
+    assert_equal c['warnings'] + 1, warnings.length, 'a warning of another kind still comes out'
+    assert_match(/names is_hosting/, warnings.last)
+  end
+
   def test_a_missing_member_warns_once_or_raises_on_request
     client, = serving({ 'ip' => PUBLIC_IP, 'is_vpn' => true })
     warnings = []

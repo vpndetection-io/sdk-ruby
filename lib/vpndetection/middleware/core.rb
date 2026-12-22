@@ -144,11 +144,13 @@ module VPNDetection
 
         if Bogon.bogon?(ip)
           # Expected in local development. Anywhere else it means a proxy sits
-          # in front and its own address is what reached us.
+          # in front and its own address is what reached us. Warned once whatever
+          # the address: a header a visitor writes can name a new one every time.
           warn_once(
             "resolved the client address as #{ip}, which is not a public address. If this " \
             'application runs behind a proxy or load balancer, configure its trusted-proxy ' \
-            "setting or pass an ip_selector that reads your edge's header."
+            "setting or pass an ip_selector that reads your edge's header.",
+            key: :non_public_address
           )
         end
 
@@ -313,11 +315,12 @@ module VPNDetection
       end
 
       # A misconfiguration is the same on every request, so saying so once is a
-      # warning and saying so a million times is an outage of its own.
-      def warn_once(message)
-        return if @warned[message]
+      # warning and saying so a million times is an outage of its own. A message
+      # holding anything a visitor writes needs a `key` of its own.
+      def warn_once(message, key: message)
+        return if @warned[key]
 
-        @warned[message] = true
+        @warned[key] = true
         @on_warn ? @on_warn.call(message) : Kernel.warn("[vpndetection] #{message}")
       end
     end
