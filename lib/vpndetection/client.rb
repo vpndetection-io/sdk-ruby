@@ -237,12 +237,13 @@ module VPNDetection
       # address it carries, once however many of its spellings were asked, and
       # answered under each one asked.
       asked = ips.to_a.uniq
+      carried = asked.to_h { |ip| [ip, Bogon.carried(ip)] }
       agents = {}
       asked.each do |ip|
         agent = Transport.checked_user_agent(user_agents&.[](ip))
-        agents[Bogon.carried(ip)] ||= agent unless agent.nil?
+        agents[carried[ip]] ||= agent unless agent.nil?
       end
-      addresses = asked.map { |ip| Bogon.carried(ip) }.uniq
+      addresses = carried.values.uniq
       answers = {}
       pending = []
 
@@ -274,7 +275,7 @@ module VPNDetection
 
       # Reinstated in input order: a hydra settles in completion order, and a
       # caller iterating the hash should see what they passed in.
-      asked.to_h { |ip| [ip, answers[Bogon.carried(ip)]] }
+      asked.to_h { |ip| [ip, answers[carried[ip]]] }
     end
 
     private

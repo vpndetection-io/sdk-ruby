@@ -49,10 +49,14 @@ module VPNDetection
 
       text = unmapped(ip)
       return text unless text.is_a?(String) && text.include?(':') && text.match?(PLAIN_IPV6)
-      return text if bogon?(text)
 
       addr = parse(text)
-      addr&.ipv6? ? addr.to_s : text
+      return text unless addr&.ipv6?
+
+      # Judged only where the two differ: bogon? tests every range, and an
+      # address is usually canonical already.
+      canonical = addr.to_s
+      canonical == text || bogon?(text) ? text : canonical
     end
 
     # What an IPv6 address is written with, bar a zone or brackets IPAddr also reads.
