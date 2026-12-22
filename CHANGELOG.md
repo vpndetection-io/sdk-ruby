@@ -2,6 +2,31 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.1.3 - 2026-12-22
+
+### Fixes
+
+- Spec 2026.12.22: the ISP proxy confidence levels reworded ([`7339191`](https://github.com/vpndetection-io/sdk-ruby/commit/7339191c913208ef5d364f9508a0cf7b4dcaf09c))
+- Middleware: warn of a non-public client address once, whatever the address ([`46b8ee0`](https://github.com/vpndetection-io/sdk-ruby/commit/46b8ee0c02486258a91ea7fc478cc195cc535d18))
+- Read a zoned address such as fe80::1%br-lan as the bogon it is ([`b80550f`](https://github.com/vpndetection-io/sdk-ruby/commit/b80550fe8c69407e14e312a657317e7400a7306c))
+- Crawler terms: six more bots ([`b6a03af`](https://github.com/vpndetection-io/sdk-ruby/commit/b6a03af29512a2ab63ef5df300344ef13cbf2e47))
+- Crawler terms: six more bots ([`b77b5f7`](https://github.com/vpndetection-io/sdk-ruby/commit/b77b5f7f823aab955c47ae8f3b4683fbbdfb274c))
+- Crawler terms: seven more bots ([`f1a0760`](https://github.com/vpndetection-io/sdk-ruby/commit/f1a07607e1cae183f5b4a835c5942c86092710d2))
+- Crawler terms: Adyen and AlertSite ([`7c0c1c2`](https://github.com/vpndetection-io/sdk-ruby/commit/7c0c1c2c306722b15c757703195368f14de376c3))
+- Crawler terms: four more bots ([`1fe1ebb`](https://github.com/vpndetection-io/sdk-ruby/commit/1fe1ebb69ab579956ce77da0e4c92c7e48bf184a))
+- Capped answer: say the organization's quota is used up ([`b94bf2f`](https://github.com/vpndetection-io/sdk-ruby/commit/b94bf2f696da0782006196534e89b1d2b6be5b97))
+- Crawler terms: nine more bots ([`ec76fdf`](https://github.com/vpndetection-io/sdk-ruby/commit/ec76fdf97680a22200d3c96e1b93084d1fe8b5e0))
+- Spec 2026.12.14.3: a paid plan answers its own fields ([`569124a`](https://github.com/vpndetection-io/sdk-ruby/commit/569124a7f4cb64862e636dbcc65ba0520aa8bcde))
+- Crawler terms: daum/ and www.deadlinkchecker.com ([`5392234`](https://github.com/vpndetection-io/sdk-ruby/commit/539223492ac6d761e2d9ae6a2cfd23e6306c47b1))
+- Spec 2026.12.14: an ISP proxy's medium confidence names no confirmed seller ([`17868f4`](https://github.com/vpndetection-io/sdk-ruby/commit/17868f4720904dc6a155b43c45ccdf37231523f9))
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`69f5fe7`](https://github.com/vpndetection-io/sdk-ruby/commit/69f5fe75f031c201971cc5b00dd150bd7a6723ec))
+- Middleware: allow_bots sends the agents of 4 more crawlers ([`c719608`](https://github.com/vpndetection-io/sdk-ruby/commit/c7196082e80cf7bdef1de00c45d2aefd3606e625))
+- Middleware: allow_bots sends the agents of 7 more crawlers ([`84e458f`](https://github.com/vpndetection-io/sdk-ruby/commit/84e458fd80a82e329a1f32424e86437a5a34d7dd))
+- Cache: one entry for every spelling of an IPv6 address ([`24c8dd4`](https://github.com/vpndetection-io/sdk-ruby/commit/24c8dd4f1e91f240f7e0732da2dd7f548347d1b9))
+- Middleware: allow_bots sends the agents of 9 more crawlers ([`c052146`](https://github.com/vpndetection-io/sdk-ruby/commit/c0521464d88856ef836ad67c3927a534474cefed))
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`6fa8783`](https://github.com/vpndetection-io/sdk-ruby/commit/6fa8783aa93037bfc89d984ab0f8f1b33ce258c5))
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`6900e93`](https://github.com/vpndetection-io/sdk-ruby/commit/6900e932a0817c8906a3c414eb47201befae0db5))
+
 ## 6.1.2 - 2026-12-08
 
 ### Fixes
