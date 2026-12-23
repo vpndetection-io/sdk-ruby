@@ -275,7 +275,7 @@ class ConformanceTest < Minitest::Test
   end
 
   # A per-entry failure carries no headers, so its 429 can only be a spent
-  # allowance, and a 500 is the server's; neither is retried per entry, because
+  # quota, and a 500 is the server's; neither is retried per entry, because
   # retries belong to the call and the call succeeded.
   def test_an_entry_error_is_classified_by_its_status
     c = corpus_batch('an-entry-error-is-classified-by-its-status')

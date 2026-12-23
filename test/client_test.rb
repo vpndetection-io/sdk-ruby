@@ -107,22 +107,23 @@ class ClientTest < Minitest::Test
 
     error = assert_raises(VPNDetection::Error) { client.lookup('1.1.1.1') }
     assert_equal :quota_exceeded, error.kind
-    assert_equal 1, calls.length, 'a spent allowance must not be hammered'
+    assert_equal 1, calls.length, 'a spent quota must not be hammered'
   end
 
   KEYLESS_SPENT = {
-    'error' => 'lookups without an API key are used up for today; a free key answers on: https://app.vpndetection.io/auth/signup'
+    'error' => "this address's quota without an API key is used until it resets; a free key answers on: " \
+               'https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit'
   }.freeze
 
-  # A lookup with no key past its address's lookups for the day: a real socket counts what a stub
-  # cannot, and the API's message reaches the caller whole.
-  def test_a_keyless_lookup_past_its_days_is_sent_once_and_says_why
+  # A lookup with no key past its address's quota: a real socket counts what a stub cannot, and
+  # the API's message reaches the caller whole.
+  def test_a_keyless_lookup_past_its_quota_is_sent_once_and_says_why
     server = TestServer.new(delay: 0) { |_path, _body| [429, JSON.generate(KEYLESS_SPENT)] }
     client = VPNDetection::Client.new(base_url: server.base_url, retries: 3, cache: false)
 
     error = assert_raises(VPNDetection::Error) { client.lookup('1.1.1.1') }
 
-    assert_equal ['/1.1.1.1'], server.paths, 'a spent allowance is sent once, whatever the retries'
+    assert_equal ['/1.1.1.1'], server.paths, 'a spent quota is sent once, whatever the retries'
     assert_equal :quota_exceeded, error.kind
     refute error.retryable?
     assert_equal 429, error.status
@@ -131,14 +132,14 @@ class ClientTest < Minitest::Test
     server&.stop
   end
 
-  # The batch's whole call: one address with no key, past its address's lookups for the day.
-  def test_a_batch_past_a_keyless_addresss_day_is_sent_once_and_says_why
+  # The batch's whole call: one address with no key, past its address's quota.
+  def test_a_batch_past_a_keyless_addresss_quota_is_sent_once_and_says_why
     server = TestServer.new(delay: 0) { |_path, _body| [429, JSON.generate(KEYLESS_SPENT)] }
     client = VPNDetection::Client.new(base_url: server.base_url, retries: 3, cache: false)
 
     answers = client.lookup_batch(%w[1.1.1.1 8.8.4.4])
 
-    assert_equal ['/batch'], server.paths, 'a spent allowance is sent once, whatever the retries'
+    assert_equal ['/batch'], server.paths, 'a spent quota is sent once, whatever the retries'
     assert_equal %w[1.1.1.1 8.8.4.4], answers.keys
     answers.each do |ip, error|
       assert_kind_of VPNDetection::Error, error, ip

@@ -65,8 +65,8 @@ class CappedTest < Minitest::Test
     assert_equal false, client.lookup(IP).cap_reached
   end
 
-  # A bogon is answered locally and carries no flag; an answer to no key does not either, and a keyless
-  # day spent is already a 429.
+  # A bogon is answered locally and carries no flag; an answer to no key does not either, and a spent
+  # keyless quota is already a 429.
   def test_a_bogon_and_a_keyless_answer_never_raise
     calls = stub_lookups('1.1.1.1' => { body: { 'ip' => '1.1.1.1', 'is_vpn' => false } })
     client = VPNDetection::Client.new

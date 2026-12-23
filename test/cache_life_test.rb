@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# A capped answer, a key's past its organization's allowance, ends with the next UTC day or a raised cap,
+# A capped answer, a key's past its organization's quota, ends when the quota resets or a cap is raised,
 # so it is cached for a minute at most rather than for the client's TTL, and raises on every hit.
 
 require_relative 'test_helper'

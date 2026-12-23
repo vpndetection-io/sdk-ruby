@@ -166,9 +166,9 @@ class MiddlewareTest < Minitest::Test
     assert_match(/\bERROR\b.*quota_exceeded/, err)
   end
 
-  # A keyless day spent is a quota_exceeded too, with no answer, and is logged as any spent quota is
+  # A spent keyless quota is a quota_exceeded too, with no answer, and is logged as any spent quota is
   # (test/quota_log_test.rb holds the rest).
-  def test_a_spent_keyless_day_is_logged_as_a_spent_quota
+  def test_a_spent_keyless_quota_is_logged_as_any_spent_quota_is
     log = StringIO.new
     client, = serving({ 'ip' => PUBLIC_IP, 'error' => 'spent' }, status: 429)
     lookup = core(client: client, ip_selector: ->(_r) { PUBLIC_IP }, logger: Logger.new(log)).evaluate(Req.new)
@@ -269,9 +269,9 @@ class MiddlewareTest < Minitest::Test
     end
   end
 
-  # A free key past its organization's full answers for the day gets the basics, with no
-  # `is_vpn` (spec 2026.11.28): a condition on it never matches and is reported as a plan gap,
-  # never read as a false, the cached answer included, and raised under `on_missing_field: :raise`.
+  # An answer in the basics carries no `is_vpn` (spec 2026.11.28): a condition on it never matches
+  # and is reported as a plan gap, never read as a false, the cached answer included, and raised
+  # under `on_missing_field: :raise`.
   def test_a_condition_on_is_vpn_under_an_answer_without_it_is_a_plan_gap
     basics = MIDDLEWARE['conditions'].find { |c| c['name'] == 'is-vpn-past-the-days-full-answers' }['body']
     refute basics.key?('is_vpn')
