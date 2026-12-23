@@ -139,7 +139,7 @@ The same header from the VPN in Dublin is `spoofed`. A crawler whose owner publi
 | `retries` | 2 | more tries, after the wait we ask for, or a quarter of a second and then twice that |
 | `concurrency` | 8 | parts of a batch on their way at once |
 
-`timeout:` and `retries:` also fit on a single call, and `concurrency:` on a batch. While a person waits for a page, use something like `VPN.lookup(address, timeout: 2, retries: 0)`. In Rails, [the middleware](https://docs.vpndetection.io/integrations/rails?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) has the answer ready before your controller runs.
+`timeout:` and `retries:` also fit on a single call, and `concurrency:` on a batch. While a person waits for a page, use something like `VPN.lookup(address, timeout: 2, retries: 0)`. In Rails, [the middleware](https://docs.vpndetection.io/sdks/rails?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) has the answer ready before your controller runs.
 
 Private and reserved addresses, `10.0.0.1` for one, never leave your server. They answer `true` to `bogon?`, and use no quota. `VPNDetection.bogon?(address)` asks without a client. Requests go through `HTTPS_PROXY` if you set it.
 
