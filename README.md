@@ -3,9 +3,7 @@
 [![gem](https://img.shields.io/gem/v/vpndetection.svg)](https://rubygems.org/gems/vpndetection)
 [![license](https://img.shields.io/github/license/vpndetection-io/sdk-ruby.svg)](LICENSE)
 
-The official Ruby client library for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) API.
-
-It tells you whether an IP address is a VPN, residential proxy, Tor node, relay or hosting server.
+Check the IP address behind a sign-up or a background job from Ruby: a VPN, a proxy, Tor, a relay or a server, with answers cached for an hour. This is the official gem of [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby), an API that says what stands behind an address and leaves the decision to you.
 
 ## Getting Started
 
@@ -13,283 +11,238 @@ It tells you whether an IP address is a VPN, residential proxy, Tor node, relay 
 gem install vpndetection
 ```
 
-Or add it to your Gemfile:
+It needs Ruby 3.3 or newer, and libcurl, which slim Docker images leave out. There `require` stops with `Could not open library 'libcurl'`, and installing the `curl` package fixes it, on Alpine too. The code reads your API key from `VPNDETECTION_API_KEY`. [The free one](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) takes no card.
+
+A restaurant that reviews itself may well do it through a VPN, so that the address behind the five stars isn't its own. This Sidekiq job looks at each review before anybody can read it:
 
 ```ruby
-gem 'vpndetection'
-```
-
-Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine.
-
-## Usage
-
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname` (the reverse DNS name), and country-level `location` and `asn` with the AS's country and RPKI status, its `type` not. Past the quota, each lookup raises `:quota_exceeded` until the quota resets (see [Errors](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby)).
-
-```ruby
+require 'sidekiq'
 require 'vpndetection'
 
-client = VPNDetection::Client.new(api_key: ENV['VPNDETECTION_API_KEY'])
+VPN = VPNDetection::Client.new(api_key: ENV.fetch('VPNDETECTION_API_KEY'))
 
-begin
-  result = client.lookup('45.83.91.1')
-  result.is_vpn               # => true
-  result.location['country']  # the ISO 3166 country code
-  result.asn['name']          # who runs the announcing network
+class JudgeReview
+  include Sidekiq::Job
+
+  def perform(review_id, address)
+    Review.find(review_id).update!(outcome: decide(address))
+  end
+
+  def decide(address)
+    visitor = VPN.lookup(address)
+    return 'allow' if visitor.relay?
+    return 'ask' if visitor.tor? || visitor.vpn?
+
+    'allow'
+  rescue VPNDetection::Error => e
+    raise if e.retryable?
+
+    logger.error "review not checked: #{e.kind}"
+    'record'
+  end
+end
+```
+
+In a console, with the address of a Proton VPN server in Dublin:
+
+```ruby
+JudgeReview.new.decide('79.127.145.69') # => "ask"
+```
+
+That writer is asked what was on the bill, and the review goes up with the answer. A diner on iCloud Private Relay is asked nothing, since their iPhone hides its address from every site they open. It says nothing about the dinner, so `relay?` is read first.
+
+If a lookup fails and another try may help, the job raises, and Sidekiq runs it again after some 20 seconds, then after longer and longer waits. If trying again can't help, the review goes up marked `record` and your log says why. Give the job the visitor's address, `request.remote_ip` in Rails, and [make sure that it isn't your proxy's](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby).
+
+On a free key you learn about VPNs, Tor and relays, plus the country and the network. The VPN's name takes [a paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby), as do proxies and servers.
+
+## `nil` and `false` look the same
+
+Ask a free key whether an address is a server and you get `nil`, since nobody checked. An `if` takes that for a no, so a rule on `is_hosting` never fires and never complains. Every flag can be read in three ways:
+
+```ruby
+visitor = VPN.lookup('79.127.145.69')
+
+visitor.is_hosting             # nil on a free key, true on a plan that answers it
+visitor.hosting?               # false on a free key, where nil has become a no
+visitor.included?(:is_hosting) # false on a free key, since the field isn't there
+```
+
+`hosting?` is the one for a rule, once you know that your plan has the field. Ask `included?` in a deploy script, or look it up under [plans and fields](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby#a-missing-field-is-not-false).
+
+What stands behind a flag is a plain hash, frozen, with strings for keys. Two habits go wrong with it:
+
+```ruby
+visitor.location[:country]        # nil for everybody, because the key is 'country'
+visitor.vpn['provider_name']      # NoMethodError on a free key, where vpn is nil
+visitor.vpn&.dig('provider_name') # nil there, and "Proton VPN" on a paid plan
+```
+
+`visitor.raw` is the whole answer as one hash. Save it with the review in a JSON column, because by the time the restaurant complains the address may belong to somebody else.
+
+## One client, and no lookup before a fork
+
+The cache is in the client, so make one and keep it in a constant, as the job does. Threads can share it. When 25 of them asked about the same address at once, one request went out and all 25 had its answer.
+
+A fork is another matter. Puma with several workers loads your app once and then copies the process, and libcurl can't be used on both sides of that. **One lookup while the app boots, and every lookup in the workers raises `Ethon::Errors::ForkSafety`**, which isn't a `VPNDetection::Error`, so nothing above rescues it. Building the client at boot is fine.
+
+## Raise it, or write it down
+
+Where another try could help, the client has already tried twice more before it raises. What you do then depends on `e.kind`:
+
+| `e.kind` | What happened | In a job |
+| --- | --- | --- |
+| `:network`, `:server_error` | no connection, a timeout, or a fault of ours | raise it, and a later run will do |
+| `:rate_limited` | too many requests at once | raise it; `e.retry_after_seconds` is the wait we ask for |
+| `:quota_exceeded` | the quota of your organization is used up, or a paid plan reached its overage cap | [run it again after the reset](#run-it-again-when-the-quota-resets) |
+| `:unauthorized`, `:forbidden` | a wrong or revoked key, or one that may not do this or not from this server | tell a person, since every review goes up unchecked |
+| `:bad_request` | not an IP address (`79.127.145.69:443` has a port on the end), or a batch on a free key | fix the code that sent it |
+
+The first two rows are where `e.retryable?` is true. You also have `e.status`, from HTTP, and `e.message`, in our words. If an answer ever came marked `cap_reached`, it would be a `:quota_exceeded` as well, with the answer in `e.result`. Set `retries: -1` or another option that can't work, and you get an `ArgumentError` on that line.
+
+## Go back over the reviews nobody checked
+
+On a paid plan, `lookup_batch` takes a list of any length and sends it 1,000 addresses at a time:
+
+```ruby
+addresses = Review.where(outcome: 'record').distinct.pluck(:address)
+
+VPN.lookup_batch(addresses).each do |address, visitor|
+  next warn("#{address}: #{visitor.message}") if visitor.is_a?(VPNDetection::Error)
+
+  hidden = !visitor.relay? && (visitor.tor? || visitor.vpn?)
+  Review.where(address: address).update_all(outcome: hidden ? 'ask' : 'allow')
+end
+```
+
+The hash is in your list's order, with each address once and spelled as you had it. **An address that failed has its error for a value**, so check the class before you read a flag. One typo costs you one entry, and if the quota runs out halfway you keep the half that was answered. On a free key, two addresses or more come back as `:bad_request` with status 402, so call `lookup` in a loop there.
+
+## When Googlebot reads every review in a minute
+
+It may be a competitor copying them, since anybody can write Googlebot in a `User-Agent`. Pass the header along with the address, and the answer tells you if Google vouches for the pair:
+
+```ruby
+agent = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+
+VPN.lookup('66.249.66.1', user_agent: agent).user_agent
+# => {"agent" => "Googlebot", "kind" => "bot", "verdict" => "verified"}
+```
+
+The same header from the VPN in Dublin is `spoofed`. A crawler whose owner publishes no addresses is `unverifiable`, a browser is `not_bot`, and `user_agent` is `nil` on a plan that doesn't answer it. `lookup_batch` takes `user_agents:`, a hash from address to header. [What to do with each verdict](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) is a guide of its own.
+
+## Options of `Client.new`
+
+| Option | Default | |
+| --- | --- | --- |
+| `cache_max_size` | 10,000 | addresses kept in memory; `cache: false` keeps none |
+| `cache_ttl` | 3,600 | how many seconds an answer is kept |
+| `timeout` | 30 | seconds for each try; `0` waits for as long as it takes |
+| `retries` | 2 | more tries, after the wait we ask for, or a quarter of a second and then twice that |
+| `concurrency` | 8 | parts of a batch on their way at once |
+
+`timeout:` and `retries:` also fit on a single call, and `concurrency:` on a batch. While a person waits for a page, use something like `VPN.lookup(address, timeout: 2, retries: 0)`. In Rails, [the middleware](https://docs.vpndetection.io/integrations/rails?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby) has the answer ready before your controller runs.
+
+Private and reserved addresses, `10.0.0.1` for one, never leave your server. They answer `true` to `bogon?`, and use no quota. `VPNDetection.bogon?(address)` asks without a client. Requests go through `HTTPS_PROXY` if you set it.
+
+## Run it again when the quota resets
+
+```ruby
+mine = VPN.my_entitlement
+mine.plan.name         # "Free"
+mine.usage.requests    # what has been used
+mine.usage.hard_limit  # where answers stop, or nil if they don't
+mine.usage.window_end  # when the count starts over, as a Time
+```
+
+The job above lets a review up unchecked once the quota is used. If yours should wait for the reset, change the first line of the `rescue` in `decide` to `raise if e.retryable? || e.kind == :quota_exceeded`, and `perform` to this:
+
+```ruby
+def perform(review_id, address)
+  Review.find(review_id).update!(outcome: decide(address))
 rescue VPNDetection::Error => e
   raise unless e.kind == :quota_exceeded
 
-  # Your organization's quota is spent: every lookup fails like this until it resets.
-  warn e.message
+  reset = VPN.my_entitlement.usage.window_end
+  self.class.perform_at(reset + rand(3600), review_id, address)
 end
 ```
 
-### On a paid plan
+The `rand` keeps a thousand jobs from waking in the same second. To tell plans apart in code use `plan.key`, as `plan.name` may change. The count is a few seconds behind. For the address that your own server calls from there is `VPN.my_ip`, which counts as a lookup and is never cached.
 
-A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby)): `is_hosting`, `is_cdn`, `is_bot` (whether an automated client, such as a search engine's crawler, uses the address) and the five proxy flags as well, ISP proxies (`is_ispproxy`, with its `ispproxy` detail) among them, the AS's `type`, the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), city-level `location`, the `company` and the `abuse` contact, `bot` (whose bot uses the address, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. A lookup raises `:quota_exceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap. A field your plan does not answer is absent from the answer.
+## Ask a file about Tor
 
-```ruby
-result = client.lookup('45.83.91.1')
-result.is_vpn               # => true
-result.is_hosting           # => true, on a plan that answers it
-result.vpn['provider']      # => "nordvpn", on a plan that answers it
-```
-
-### Your own address
+For millions of addresses, or on a server that can't reach us, use a database file. Any key with the **Download databases** permission can fetch Tor IP, which is open to every organization. This suits a nightly rake task:
 
 ```ruby
-result = client.my_ip
-result.ip   # => the address we saw this call come from
+require 'digest'
+
+path = 'tor_ip_v1.mmdb'
+newest = VPN.database.checksums('tor_ip_v1', 'mmdb').sha256
+have = Digest::SHA256.file(path).hexdigest if File.exist?(path)
+VPN.database.download('tor_ip_v1', 'mmdb', path) unless have == newest
 ```
 
-Same answer `lookup` would give for that address, and the same cost against your organization's quota. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
+The `maxmind-db` gem reads it: `MaxMind::DB.new(path).get(address)` is `nil` for an address that isn't Tor's. A download is written beside your file and takes its place when it is complete. Open the file again after that, or you go on reading yesterday's.
 
-### Your plan and usage
+`database.list` has every database we publish, with the IDs under `versions`. `metadata` lists the columns, and `downloads` who fetched what. `download_url` gives you a link that soon stops working, and `download_bytes` puts the whole file in memory. All three downloads take `build:`, for the build that a webhook names, which we keep for 7 days. The calls that don't carry a file take a `timeout:`. More is under [fetching files by API](https://docs.vpndetection.io/integrations/database-api?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby). For a database without a license, [request an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby).
+
+## Stub it in your tests
+
+[WebMock](https://github.com/bblimke/webmock) knows the HTTP library this gem uses. A stubbed answer needs its `ip` and the flags your code reads:
 
 ```ruby
-acct = client.my_entitlement
-acct.plan.name         # => the plan's name, what to show
-acct.plan.key          # => the plan's key, what to compare against
-acct.usage.requests    # => 580
-acct.usage.window_end  # => when the quota resets
+stub_request(:get, 'https://api.vpndetection.io/79.127.145.69')
+  .to_return(body: '{"ip": "79.127.145.69", "is_vpn": true}')
 ```
 
-Usage counts against your organization's quota, from `window_start` to `window_end`: the same number a lookup is gated on. `hard_limit` is where answers stop (on the free plan, the quota); `nil` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
+If you add `location` or `asn`, copy it whole from a real answer, because the client refuses one with a piece missing. With `.to_return(status: 429)` you see what your code does once the quota is used. Answers are cached from one test to the next, so build the test client with `cache: false`.
 
-Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does. A value the API adds later to a plan's `tier`, a database's `standing` or `license_type`, a format or a download's `outcome` comes back as the string it served (from 5.16.0), so check for the values you know rather than assuming the list is complete.
+## For apps that sign people in
 
-### Is that crawler who it says it is?
-
-Pass the `User-Agent` of the request you are deciding on, and on a plan that answers it, the answer says whose agent it names and whether this address bears that out:
-
-```ruby
-result = client.lookup('66.249.66.1', user_agent: request.user_agent)
-result.user_agent  # => {"agent"=>"Googlebot", "kind"=>"bot", "verdict"=>"verified"}
-
-results = client.lookup_batch(ips, user_agents: { '66.249.66.1' => request.user_agent })
-```
-
-`verdict` is `verified` where the agent's operator vouches for the address, `spoofed` where it does not, `unverifiable` for a bot nothing published can confirm, and `not_bot` for a browser, an app or a script. `my_ip` takes `user_agent:` too. A batch's `user_agents` is keyed by each address as you list it, and an address with no agent, or an empty one, is looked up plainly. An answer with an agent is cached apart from the address's plain answer and from another agent's. A free key's answer, a private address's and a lookup that sent none carry no `user_agent` (`nil`).
-
-### Batch lookup
-
-Look up as many addresses as you like at once. Bogons and cached answers are handled locally, and everything else goes to the batch endpoint in chunks of up to 1000 addresses, in parallel. The batch endpoint needs a paid plan:
-
-```ruby
-results = client.lookup_batch(['45.83.91.1', '8.8.8.8', '1.1.1.1'])
-
-results.each do |ip, result|
-  if result.is_a?(VPNDetection::Error)
-    warn "#{ip}: #{result.message}"
-    next
-  end
-  puts "#{ip}: #{result.is_vpn}"
-end
-```
-
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address the API refuses with a `429` carries its own `:quota_exceeded`, and the rest of the batch is answered. An entry answered with `cap_reached` true, if one ever is, is its error too, the `:quota_exceeded` a lookup raises, with the entry's answer as `result`.
-
-How many chunks are in flight at once, how many times a failed chunk is retried, and how long each chunk's request may take are configurable per call:
-
-```ruby
-results = client.lookup_batch(many_ips, concurrency: 4, retries: 4, timeout: 5)
-```
-
-### Caching
-
-Answers are cached by default, so repeat lookups of the same address are free:
-
-```ruby
-client = VPNDetection::Client.new(api_key: ENV['VPNDETECTION_API_KEY'])
-
-result = client.lookup('45.83.91.1')
-result.is_vpn    # => true, API request
-
-result2 = client.lookup('45.83.91.1')
-result2.is_vpn   # => true, no API request, result was cached
-```
-
-You can change the default cache variables (max size, TTL in seconds) on initialization, or even disable it. `cache_max_size` is an Integer from 1 and `cache_ttl` a finite number of seconds from 0.001; anything else raises `ArgumentError` naming the option when the client is built (from 6.1.1):
-
-```ruby
-client = VPNDetection::Client.new(
-  api_key: ENV['VPNDETECTION_API_KEY'], cache_max_size: 50_000, cache_ttl: 6 * 60 * 60
-)
-client_no_cache = VPNDetection::Client.new(api_key: ENV['VPNDETECTION_API_KEY'], cache: false)
-```
-
-An answer with `cap_reached` true, if one ever arrives, is cached for a minute at most, because it can change as soon as the organization's quota resets, or its plan or overage cap changes, and every call it answers raises `:quota_exceeded` again (see [Errors](#errors)).
-
-### Private and reserved addresses
-
-Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) can never be VPN or proxy infrastructure. The library answers them locally, so they cost no request and no quota:
-
-```ruby
-result = client.lookup('192.168.1.1')
-result.bogon?    # => true, this answer was computed rather than served
-result.is_vpn    # => false
-```
-
-The check is available on the client, which is handy when your inputs are addresses anyway:
-
-```ruby
-client.bogon?('10.0.0.1')   # => true
-client.bogon?('8.8.8.8')    # => false
-```
-
-It is also on the module itself, if you want it without a client:
-
-```ruby
-VPNDetection.bogon?('10.0.0.1')   # => true
-```
-
-### Errors
-
-Failures raise a `VPNDetection::Error` carrying a `kind` and a `retryable?` flag:
-
-```ruby
-begin
-  client.lookup('1.1.1.1')
-rescue VPNDetection::Error => e
-  warn "#{e.kind} #{e.retryable?}: #{e.message}"
-end
-```
-
-`kind` is one of `:bad_request`, `:unauthorized`, `:forbidden`, `:rate_limited`, `:quota_exceeded`, `:server_error` or `:network`.
-
-`:quota_exceeded` is a `429` without `Retry-After`: your organization's quota is spent, or a paid key's overage cap is reached, and it lasts until the quota resets. It is sent once and never retried, and its message is the API's own.
-
-If an answer ever carries `cap_reached` true, it raises `:quota_exceeded` too, with `retryable?` false and status 200 (from 6.0.0): the error's `result` is that answer, so a rescue still has it. A lookup, `my_ip` and every batch entry raise it, fresh or from the cache, it is never retried, and no option turns it off: rescue it to carry on. A private address never raises it.
-
-```ruby
-begin
-  result = client.lookup('45.83.91.1')
-rescue VPNDetection::Error => e
-  raise unless e.kind == :quota_exceeded && e.result
-
-  e.result.cap_reached   # => true
-end
-```
-
-Note that `:rate_limited` and `:quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota lasts until the quota resets (or, for a paid key's overage cap, until it is raised). The library retries rate limits for you, but never a spent quota. It waits the `Retry-After` the API sent, or its own backoff from 250 ms when that's past about 24.8 days.
-
-### Timeouts and retries
-
-```ruby
-client = VPNDetection::Client.new(api_key: ENV['VPNDETECTION_API_KEY'], timeout: 10, retries: 4)
-
-result = client.lookup('45.83.91.1', timeout: 2, retries: 0)
-```
-
-`timeout` is in seconds and bounds each attempt, body included, so a call that is retried can take longer in total. It defaults to 30 seconds (so does `nil`, from 6.1.1), and 0 means no bound; before 5.2.0 the default was 10, so pass `timeout: 10` to keep that bound. The client's values are defaults: `lookup`, `lookup_batch`, `my_ip` and `my_entitlement` each take `timeout:` and `retries:` for that call alone, and every `client.oauth` method and every `client.database` call that is not a transfer takes `timeout:` (from 5.3.0). A database download bounds only its connection with it, because a whole transfer can take minutes. A negative value, anything that isn't a number, and anything past 2147483 seconds (the longest curl holds) raise `ArgumentError` where you pass them, before any request. So does a `retries` that isn't an Integer from 0 (from 5.11.3), and a `concurrency` that isn't an Integer from 1 given to `Client.new`, which `lookup_batch` refuses as `:bad_request` (from 5.11.4).
-
-### Database downloads
-
-If your key carries the `db.download` scope, the licensed databases are available through `client.database`. A license covers a database FAMILY and a download names one of its versions, so the ID comes from `versions`:
-
-```ruby
-family = client.database.list.first
-id = family.versions.last.id
-
-written = client.database.download(id, 'mmdb', './vpn_ip_extended_v1.mmdb')
-url = client.database.download_url(id, 'mmdb')
-bytes = client.database.download_bytes('cdn_ip_v1', 'csvgz')
-```
-
-`download` streams straight to disk, so nothing bigger than a chunk is ever held in memory whatever the database weighs, and it writes through a neighboring `.part` file so a transfer that dies half way leaves no truncated copy behind. `download_url` hands back the time-limited link and follows nothing, for when you want to run the transfer yourself. `download_bytes` holds the whole file in memory, and the catalog runs from `cdn_ip_v1` at 10 KB to `resproxy_ip_90d_v1` at 1.79 GB, so reach for `download` for anything you have not measured.
-
-From 5.12.0, each of the three takes `build:`, the build a `database.updated` webhook names, so the file is the one whose `sha256` the webhook carries rather than whatever is live by the time you ask. Without it you get the live build. A build is kept 7 days, and one pruned since is a `:bad_request` with status 410; a value that is no build's name raises `ArgumentError` before any request:
-
-```ruby
-data = event.fetch('data') # a database.updated webhook's
-client.database.download(data['dataset'], 'mmdb', "./#{data['dataset']}.mmdb", build: data['build'])
-```
-
-From 5.3.0, `list`, `metadata`, `checksums`, `downloads` and `download_url` each take `timeout:` in seconds for that call alone, overriding the client's for one attempt of it:
-
-```ruby
-catalog = client.database.list(timeout: 5)
-sums = client.database.checksums(id, 'mmdb', timeout: 5)
-```
-
-`download` and `download_bytes` deliberately take no `timeout:` and raise `ArgumentError` if handed one, rather than accepting it and quietly doing nothing: a transfer runs to gigabytes and minutes, so any bound that suits a JSON call would abandon a healthy download. `download_url` does take one, because minting the link is an ordinary API request - it bounds that request, not whatever you do with the link afterwards.
+Suppose that you write a tool for restaurants, and some of them have VPNDetection accounts. They can approve your tool in the browser and choose which of their API keys it uses, without copying it anywhere. You don't get to see the key. You get a token for our [MCP server](https://docs.vpndetection.io/integrations/mcp?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby), where lookups count on their quota; `VPN.lookup` works with keys alone. [Keys and sign-in](https://docs.vpndetection.io/api/auth?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby#oauth-tokens) describes the scopes. None of these calls needs a key of yours, so the client below has none.
 
 ### Sign in with OAuth (device flow)
 
-A program running on a person's own machine can let them sign in with their browser and pick one of their API keys, instead of asking them to paste one.
+A program in a terminal can't take a redirect, so it shows a code to type in elsewhere:
 
 ```ruby
-client = VPNDetection::Client.new
-device = client.oauth.device_authorization('your-client-id', scope: 'account.read apikeys.read apikeys.reveal')
+signin = VPNDetection::Client.new
+device = signin.oauth.device_authorization('your-client-id', scope: 'account.read apikeys.read apikeys.reveal')
 puts "Open #{device.verification_uri} and enter #{device.user_code}"
 
-token = client.oauth.poll_device_token('your-client-id', device)
-raise 'no API key was picked' if token.apikey.nil?
-
-keyed = VPNDetection::Client.new(api_key: token.apikey)
+token = signin.oauth.poll_device_token('your-client-id', device)
+abort 'No API key was picked' if token.apikey.nil?
+client = VPNDetection::Client.new(api_key: token.apikey)
 ```
 
-`poll_device_token` raises `VPNDetection::OauthAccessDeniedError` when the person refuses and `VPNDetection::OauthExpiredTokenError` when the code expires first. `client.oauth.revoke('your-client-id', token.refresh_token)` signs the machine out. Only a client we registered, such as our CLI, can use the device flow: an app of your own signs people in with the authorization code flow below.
+This one is kept for clients that we registered ourselves, such as our CLI, and only they are given the key. The poll waits until the person has decided: `VPNDetection::OauthAccessDeniedError` is a no, and `VPNDetection::OauthExpiredTokenError` means that the code ran out. `signin.oauth.revoke('your-client-id', token.refresh_token)` signs the machine out.
 
 ### Sign in with OAuth (authorization code)
 
-An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
+An app of your own takes this one. The browser goes to `url` and returns to your callback, so the PKCE pair and the `state` have to wait in the session:
 
 ```ruby
-client = VPNDetection::Client.new
+signin = VPNDetection::Client.new
 redirect_uri = 'http://127.0.0.1:8765/callback'
-pkce = client.oauth.create_pkce
-
-url = client.oauth.authorization_url('your-client-id', redirect_uri, pkce.challenge,
+pkce = signin.oauth.create_pkce
+url = signin.oauth.authorization_url('your-client-id', redirect_uri, pkce.challenge,
                                      scope: 'apikeys.use', state: 'your-state')
-# Open url in the browser. Its redirect to redirect_uri carries code and state.
-token = client.oauth.exchange_authorization_code('your-client-id', code, pkce.verifier, redirect_uri)
+
+# In the callback, once params[:state] is the one you sent:
+token = signin.oauth.exchange_authorization_code('your-client-id', params[:code], pkce.verifier, redirect_uri)
 ```
 
-Check that `state` came back as you sent it before you exchange `code`, which works once. The client ID can also be the https URL of a client metadata document your app serves, and such an app is never handed a key, so `token.apikey` stays `nil`.
+A code can be exchanged once. You store `token.access_token` and `token.refresh_token`, and `token.apikey` is always `nil` here. When the access token is about to expire, `oauth.exchange_refresh_token('your-client-id', token.refresh_token)` returns a new pair and ends the old one. If your app serves a client metadata document, the document's https URL is its client ID.
 
 ### Register a client
 
-An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `client_id` it gets back as the client ID for `authorization_url` and `exchange_authorization_code`:
+Without such a document, let the app register itself:
 
 ```ruby
-client = VPNDetection::Client.new
-registration = client.oauth.register(['http://127.0.0.1:8765/callback'], client_name: 'Your App')
+registration = signin.oauth.register(['http://127.0.0.1:8765/callback'], client_name: 'Your App')
+registration.client_id # use it in place of 'your-client-id'
 ```
 
-Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can simply register again.
-
-### Absent is not false
-
-A free key's answer leaves out `is_hosting`, `is_cdn`, `is_bot`, the five proxy flags (`is_ispproxy` and `ispproxy` among them), the carrier, satellite and service flags, the AS's `type` (`result.asn['type']`), `company` and `abuse`, and of the detail behind each flag answers only Tor's and relay's. An answer carries `cap_reached`, false on every answer that has it; one whose `cap_reached` is true raises `:quota_exceeded` with the answer as `result`. A field is present when the answer carries it and `nil` when it does not. `nil` means "not in this answer"; `false` means "we checked, and no".
-
-```ruby
-result.hosting?                 # false when absent, for when you only want the flag
-result.included?(:is_hosting)   # false when the answer leaves it out
-result.included?(:is_vpn)       # false where the answer leaves it out, and vpn? is false too
-result.cap_reached == true      # only ever read off a rescued error's result
-```
-
-`result.is_vpn` is `nil` where an answer leaves it out, and `vpn?` reads false then, which means "not in this answer", never "not a VPN".
+The address has to be https with a public host name, or http on the person's own machine, whatever the port. Nothing is stored before somebody approves the app, so registering a second time does no harm.
 
 ## Other Libraries
 
