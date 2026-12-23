@@ -36,11 +36,14 @@ class AllowBotsTest < Minitest::Test
   def setup
     @verdict = 'verified'
     @bot = nil
+    @refuse = false
     @queries = []
     @server = TestServer.new(delay: 0) do |target, _body|
       path, query = target.split('?', 2)
       query = URI.decode_www_form(query.to_s).to_h
       @queries << query
+      next [400, JSON.generate({ 'error' => 'not a valid IP address' })] if @refuse
+
       body = { 'ip' => path[1..], 'is_vpn' => false, 'is_hosting' => true, 'is_bot' => true }
       body['bot'] = @bot if @bot
       agent = query['user_agent']
@@ -72,6 +75,11 @@ class AllowBotsTest < Minitest::Test
 
   def agents_sent
     @queries.map { |query| query['user_agent'] }
+  end
+
+  # The addresses a core holds crawler agents for.
+  def remembered(subject)
+    subject.instance_variable_get(:@agents).instance_variable_get(:@seen).to_a.map(&:first)
   end
 
   def test_the_requests_own_user_agent_reaches_the_origin
@@ -235,6 +243,41 @@ class AllowBotsTest < Minitest::Test
     assert_nil agents_sent.last
     browser = subject.evaluate(Req.new({ 'User-Agent' => CHROME }))
     assert browser.blocked?, 'a browser on that address is judged as the condition says'
+  end
+
+  # A zone is any text at all, and a header the selector reads can name one: a new one must not
+  # earn an address agents of its own, whether IPAddr reads the zone (`z5`) or not (`br-lan`).
+  def test_a_new_zone_earns_an_address_no_more_agents
+    subject = core(allow_bots: true)
+    ipv6 = '2606:4700:4700::1111'
+    (1..4).each { |n| subject.evaluate(examplebot(n, ipv6)) }
+    subject.evaluate(examplebot(5, "#{ipv6}%z5"))
+    subject.evaluate(examplebot(6, "#{ipv6}%br-lan"))
+    (7..10).each { |n| subject.evaluate(examplebot(n, PEER)) }
+    subject.evaluate(examplebot(11, "::ffff:#{PEER}%z11"))
+
+    assert_equal [1, 2, 3, 4, nil, nil, 7, 8, 9, 10, nil].map { |n| n && agent_sent(n) }, agents_sent
+    assert_equal [ipv6, PEER].sort, remembered(subject).sort
+  end
+
+  # Nor is anything kept for text that is no address, which can be of any length: no agent is
+  # sent, and the lookup fails as the API refuses it, open or closed as configured.
+  def test_text_that_is_no_address_is_not_remembered_and_fails_as_refused
+    @refuse = true
+    texts = ['z' * 8192, "#{PEER} #{'z' * 8192}", "2606:4700:4700::1111%#{'z' * 8192}", "#{PEER}:443",
+             '[2606:4700:4700::1111]']
+    [false, true].each do |fail_closed|
+      subject = core(allow_bots: true, fail_closed: fail_closed)
+      texts.each do |text|
+        lookup = subject.evaluate(Req.new({ 'User-Agent' => GOOGLEBOT }, text))
+
+        assert_equal :bad_request, lookup.error.kind, text[0, 40]
+        assert_equal fail_closed, lookup.blocked?, text[0, 40]
+      end
+      assert_empty remembered(subject)
+    end
+    assert_equal texts.length * 2, @queries.length
+    assert_empty agents_sent.compact
   end
 
   # A request that sent no agent has no verdict to lack, so a condition naming

@@ -48,7 +48,7 @@ module VPNDetection
       return ip if ip.to_s.include?('%') && bogon?(ip)
 
       text = unmapped(ip)
-      return text unless text.is_a?(String) && text.include?(':') && text.match?(PLAIN_IPV6)
+      return text unless text.is_a?(String) && text.include?(':') && text.match?(PLAIN)
 
       addr = parse(text)
       return text unless addr&.ipv6?
@@ -59,9 +59,16 @@ module VPNDetection
       canonical == text || bogon?(text) ? text : canonical
     end
 
-    # What an IPv6 address is written with, bar a zone or brackets IPAddr also reads.
-    PLAIN_IPV6 = /\A[\h:.]+\z/
-    private_constant :PLAIN_IPV6
+    # What an address is written with, bar a zone or brackets IPAddr also reads.
+    PLAIN = /\A[\h:.]+\z/
+    private_constant :PLAIN
+
+    # Whether `text` is an IP address and nothing else: no zone, brackets or prefix.
+    #
+    # @api private
+    def address?(text)
+      text.match?(PLAIN) && !parse(text).nil?
+    end
 
     # The location members a bogon answers 0 rather than an empty string, as the
     # API does.

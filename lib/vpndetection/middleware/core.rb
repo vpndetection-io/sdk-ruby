@@ -78,7 +78,8 @@ module VPNDetection
       #   a request whose answer says `user_agent.verdict` is `verified`,
       #   whatever the condition matches; the answer is still attached. Any other
       #   agent, an absent or an empty header sends none, since the verdict could
-      #   only be `not_bot`. One address is looked up with at most
+      #   only be `not_bot`, and neither does a client address that is not a
+      #   public one. One address is looked up with at most
       #   {MAX_AGENTS_PER_ADDRESS} crawler agents an hour: past those, the lookup
       #   sends none, and the request passes as a crawler only where the answer's
       #   `bot.verified` is true. A free key never gets a verdict, nor does a key
@@ -224,13 +225,16 @@ module VPNDetection
       end
 
       # What this request's agent comes to: nil when it names no crawler (or sent
-      # none), else a claim whose agent is the one to send, or nil past the
-      # address's bound, which every spelling of the address shares.
+      # none) or `ip` is no address, else a claim whose agent is the one to send,
+      # or nil past the address's bound, which every spelling of the address shares.
       def claim_agent(ip, request)
         agent = @user_agent_of.call(request)
         return nil unless agent.is_a?(String) && !agent.empty? && Middleware.names_crawler?(agent)
 
-        Claim.new(@agents.admit(Bogon.carried(ip), agent))
+        # A header the selector reads can name any text, of any length, so only a
+        # public address is remembered (a bogon never gets here), as it is sent.
+        address = Bogon.carried(ip)
+        Claim.new(@agents.admit(address, agent)) if Bogon.address?(address)
       end
 
       def decide(ip, result, claim)
@@ -336,9 +340,10 @@ module VPNDetection
     # than MAX_AGENTS_PER_ADDRESS of them in an hour sends none past those, so a
     # visitor inventing an agent per request spends at most that many lookups.
     #
-    # An agent is kept as its digest, so what an address costs in memory is
-    # bounded whatever length of header it sends. Adding one changes the stored
-    # list in place, which leaves the address's hour running from its first.
+    # The key is a public address's own text and an agent is kept as its digest,
+    # so what an entry costs in memory is bounded whatever a visitor sends. Adding
+    # one changes the stored list in place, which leaves the address's hour
+    # running from its first.
     class CrawlerAgents
       def initialize
         @seen = LruRedux::TTL::Cache.new(AGENTS_MAX_ADDRESSES, AGENTS_TTL)
