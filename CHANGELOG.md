@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.1.4 - 2026-12-23
+
+### Fixes
+
+- Middleware: allowBots remembers only a public address ([`2fbf8e2`](https://github.com/vpndetection-io/sdk-ruby/commit/2fbf8e292156ddf7dc15e62ecd46f32e1e767cda))
+- Middleware: name a zoned address without its zone in the warning ([`17883a1`](https://github.com/vpndetection-io/sdk-ruby/commit/17883a16ebd38ae3ba17f45f0251226c406f1132))
+- Middleware: allowBots sends the User-Agent of 14 more named crawlers ([`d50deeb`](https://github.com/vpndetection-io/sdk-ruby/commit/d50deeb03acb32e34d197e1ef823bce482f910e1))
+
 ## 6.1.3 - 2026-12-22
 
 ### Fixes
