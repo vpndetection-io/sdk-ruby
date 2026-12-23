@@ -218,13 +218,22 @@ class MiddlewareTest < Minitest::Test
     assert_match(/names is_hosting/, warnings.last)
   end
 
-  # A zone may hold any text, and a visitor may have written it into a header.
-  def test_the_address_a_warning_names_carries_no_control_character
-    warnings = []
-    core(ip_selector: ->(_r) { "fe80::1%\e[2J\r\n" }, on_warn: ->(m) { warnings << m }).evaluate(Req.new)
+  # A zone may hold any text, of any length, and a visitor may have written it into a header: the
+  # warning names the address alone, and the answer keeps the text the selector read.
+  def test_the_address_a_warning_names_carries_none_of_its_zone
+    {
+      "fe80::1%\e[2J forged log text" => 'fe80::1',
+      "[fe80::1%\r\nforged log text]" => '[fe80::1]',
+      "::ffff:10.0.0.1%#{'forged' * 2000}" => '::ffff:10.0.0.1',
+    }.each do |text, named|
+      warnings = []
+      lookup = core(ip_selector: ->(_r) { text }, on_warn: ->(m) { warnings << m }).evaluate(Req.new)
 
-    assert_includes warnings.first, 'resolved the client address as fe80::1%\e[2J,'
-    refute_match(/[[:cntrl:]]/, warnings.first)
+      assert_includes warnings.first, "resolved the client address as #{named}, which is not a public address"
+      refute_match(/forged|\[2J|%|[[:cntrl:]]/, warnings.first)
+      assert_equal text, lookup.ip
+      assert_equal text, lookup.result.ip
+    end
   end
 
   def test_a_missing_member_warns_once_or_raises_on_request

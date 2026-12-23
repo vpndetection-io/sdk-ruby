@@ -102,6 +102,8 @@ module VPNDetection
     # through and is no part of the address. Cut here, since IPAddr reads a zone of
     # letters, digits and `_` alone, and an interface can be `br-lan` or
     # `eth0.100`. A `]` closing a bracketed address stays.
+    #
+    # @api private
     def unzoned(text)
       at = text.index('%')
       return text if at.nil? || at == text.length - 1 || !text[0, at].include?(':')
@@ -119,6 +121,6 @@ module VPNDetection
       nil
     end
 
-    private_class_method :v4, :v6, :parse, :unzoned
+    private_class_method :v4, :v6, :parse
   end
 end
