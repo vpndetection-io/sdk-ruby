@@ -76,6 +76,18 @@ class ClientTest < Minitest::Test
     assert_empty calls
   end
 
+  # A prefix is no address, with a zone or without: the zone is cut from an address alone.
+  def test_a_prefix_with_a_zone_is_no_address
+    stub_lookups({})
+    client = VPNDetection::Client.new(retries: 0)
+
+    ['fe80::1%eth0/64', '2606:4700::%eth0/32'].each do |ip|
+      refute VPNDetection.bogon?(ip), ip
+      error = assert_raises(VPNDetection::Error) { client.lookup(ip) }
+      assert_equal :bad_request, error.kind, ip
+    end
+  end
+
   def test_a_served_is_bogon_reaches_the_result
     stub_lookups(
       '8.8.8.8' => { body: { 'ip' => '8.8.8.8', 'is_bogon' => true, 'is_vpn' => false } },
