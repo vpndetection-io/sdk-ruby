@@ -26,7 +26,7 @@ class MiddlewareCallablesTest < Minitest::Test
 
   def test_false_reads_as_unset
     stub_lookups('45.83.91.1' => { status: 503, body: { 'error' => 'unavailable' } })
-    core = build(on_warn: false, logger: false, skip: false, ip_selector: false, retries: 0)
+    core = build(on_warn: false, logger: false, retries: 0)
 
     _, err = capture_io { refute core.evaluate(Object.new).nil? }
 
