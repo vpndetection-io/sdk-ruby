@@ -192,9 +192,12 @@ module VPNDetection
       raise unless e.code == 302
 
       location = e.response_headers && e.response_headers['Location']
-      raise Error.new(:server_error, 'the redirect carried no Location header', status: 302) if location.nil?
+      location = location.last if location.is_a?(Array)
+      if location.to_s.strip.empty?
+        raise Error.new(:server_error, 'the redirect carried no Location header', status: 302)
+      end
 
-      location.is_a?(Array) ? location.last : location
+      location
     end
 
     def call(&block)
