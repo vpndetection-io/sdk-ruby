@@ -116,12 +116,13 @@ module VPNDetection
     # `text` without its zone, which names the interface a link-local peer came
     # through and is no part of the address. Cut here, since IPAddr reads a zone of
     # letters, digits and `_` alone, and an interface can be `br-lan` or
-    # `eth0.100`. A `]` closing a bracketed address stays.
+    # `eth0.100`. A `]` closing a bracketed address stays, and a prefix, which holds
+    # a `/`, is left whole to be refused as one.
     #
     # @api private
     def unzoned(text)
       at = text.index('%')
-      return text if at.nil? || at == text.length - 1 || !text[0, at].include?(':')
+      return text if at.nil? || at == text.length - 1 || text.include?('/') || !text[0, at].include?(':')
 
       text.start_with?('[') && text.end_with?(']') ? "#{text[0, at]}]" : text[0, at]
     end
