@@ -8,6 +8,15 @@ module VPNDetection
   # The generated wire client, with the three things it gets wrong for this API
   # corrected in one place.
   class Transport < ApiClient
+    # A request's `run`, with Ethon's refusal of a forked libcurl raised as this
+    # library's own error. The batch's hydra is guarded where it runs.
+    module ForkGuard
+      def run
+        ForkedProcessError.guard { super }
+      end
+    end
+    private_constant :ForkGuard
+
     # The same path template the generated LookupWireApi holds. Both are asserted
     # against each other in the test suite, because the batch builds its own
     # requests to queue them on a hydra and cannot go through the generated
@@ -95,7 +104,7 @@ module VPNDetection
       request = super
       request.options[:followlocation] = false
       request.options[:timeout] = Transport.checked_timeout(opts[:timeout]) unless opts[:timeout].nil?
-      request
+      request.extend(ForkGuard)
     end
 
     # A 2xx the generated client cannot read as the answer it promises is the
@@ -145,7 +154,7 @@ module VPNDetection
         ssl_verifyhost: @config.verify_ssl_host ? 2 : 0,
       }
       options[:cainfo] = @config.ssl_ca_cert if @config.ssl_ca_cert
-      Typhoeus::Request.new(url, options)
+      Typhoeus::Request.new(url, options).extend(ForkGuard)
     end
 
     # `user_agent` goes as the query parameter only when there is one: nil or

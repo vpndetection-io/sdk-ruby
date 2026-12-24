@@ -83,7 +83,7 @@ visitor.vpn&.dig('provider_name') # nil there, and "Proton VPN" on a paid plan
 
 The cache is in the client, so make one and keep it in a constant, as the job does. Threads can share it. When 25 of them asked about the same address at once, one request went out and all 25 had its answer.
 
-A fork is another matter. Puma with several workers loads your app once and then copies the process, and libcurl can't be used on both sides of that. **One lookup while the app boots, and every lookup in the workers raises `Ethon::Errors::ForkSafety`**, which isn't a `VPNDetection::Error`, so nothing above rescues it. Building the client at boot is fine.
+A fork is another matter. Puma with several workers loads your app once and then copies the process, and libcurl can't be used on both sides of that. **One lookup while the app boots, and every lookup in the workers raises a `VPNDetection::Error` of kind `:network`**, which trying again won't help. Building the client at boot is fine. So send nothing before the fork or, on Linux, call `Ethon::Curl.allow_handles_after_fork!` in each worker's boot hook, before its first request.
 
 ## Raise it, or write it down
 

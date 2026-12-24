@@ -385,6 +385,18 @@ module VPNDetection
     # chunk of up to 1000 addresses, carrying the agents of that chunk's
     # addresses alone.
     def run_batch(chunks, agents, answers, concurrency, retries, timeout, boarded)
+      ForkedProcessError.guard { run_hydra(chunks, agents, answers, concurrency, retries, timeout, boarded) }
+    rescue ForkedProcessError => e
+      # Nothing was sent, so it is every unanswered address's error.
+      chunks.flatten.each do |ip|
+        next if answers.key?(ip)
+
+        answers[ip] = e
+        unboard(key_of(ip, agents[ip]), boarded[ip], :failed, e) unless boarded[ip].nil?
+      end
+    end
+
+    def run_hydra(chunks, agents, answers, concurrency, retries, timeout, boarded)
       hydra = Typhoeus::Hydra.new(max_concurrency: concurrency)
       attempts = Hash.new(0)
 

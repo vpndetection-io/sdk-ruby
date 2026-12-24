@@ -133,6 +133,30 @@ module VPNDetection
     private_class_method :header, :message_of, :parse_retry_after
   end
 
+  # Ethon 0.19 and later refuse a libcurl that was first used before the
+  # process was forked, so a forked worker that inherits it can send nothing.
+  # Never retried: asking again from the same process gets the same refusal.
+  class ForkedProcessError < Error
+    MESSAGE = 'nothing was sent: this process was forked after a request had gone through libcurl, which ' \
+              'Ethon refuses to use again. Send no request before your server forks its workers, or, on ' \
+              'Linux, call Ethon::Curl.allow_handles_after_fork! in each worker before its first request'
+
+    # Runs the block, raising this error in place of Ethon's refusal. An older
+    # Ethon has no such refusal, so it is looked for only where it exists.
+    def self.guard
+      yield
+    rescue StandardError => e
+      raise unless defined?(::Ethon::Errors::ForkSafety) && e.is_a?(::Ethon::Errors::ForkSafety)
+
+      raise new(:network, MESSAGE)
+    end
+
+    def retryable?
+      false
+    end
+  end
+  private_constant :ForkedProcessError
+
   # The authorization server refusing an OAuth request: a 4xx whose body names an
   # RFC 6749 `error` code. Never retryable, whatever the status, because every
   # code it can carry answers the request as it was made.

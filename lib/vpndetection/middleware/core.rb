@@ -340,6 +340,16 @@ module VPNDetection
         when *REFUSED_KEY then log_refused_key(error.kind)
         when *PASSING then log_passing_failure(error.kind)
         end
+        log_forked(error) if error.is_a?(ForkedProcessError)
+      end
+
+      # It never passes, so the cause and the ways out are said once beside the
+      # line above, as an error. The words are this library's own.
+      def log_forked(error)
+        return if @forked_said
+
+        @forked_said = true
+        log_error(error.message)
       end
 
       # A spent quota, whether the answer came capped (the error carries it) or
