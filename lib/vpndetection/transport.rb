@@ -46,9 +46,15 @@ module VPNDetection
     end
 
     # `text` as the UTF-8 a JSON body holds, each byte that is none of it
-    # replaced.
+    # replaced. A string that names another encoding is converted from it; a
+    # binary one, which Rack hands over, is read as UTF-8.
     def self.utf8(text)
-      text = text.to_s.dup.force_encoding(Encoding::UTF_8)
+      text = text.to_s
+      unless [Encoding::UTF_8, Encoding::BINARY].include?(text.encoding)
+        return text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      end
+
+      text = text.dup.force_encoding(Encoding::UTF_8)
       text.valid_encoding? ? text : text.scrub
     end
 

@@ -47,6 +47,17 @@ class NonUtf8Test < Minitest::Test
     end
   end
 
+  def test_a_batch_converts_an_agent_in_another_encoding
+    [Encoding::UTF_16LE, Encoding::ISO_8859_1].each do |encoding|
+      Typhoeus::Expectation.clear
+      bodies = batch_origin
+      VPNDetection::Client.new(cache: false, retries: 0)
+                          .lookup_batch([PUBLIC_IP], user_agents: { PUBLIC_IP => "Googlebot \u00E9".encode(encoding) })
+
+      assert_equal({ PUBLIC_IP => "Googlebot \u00E9" }, bodies.first['user_agents'], encoding.name)
+    end
+  end
+
   def test_an_address_that_is_no_utf8_is_its_own_bad_request
     [BROKEN, BROKEN.b, BROKEN_ZONE].each do |ip|
       Typhoeus::Expectation.clear
