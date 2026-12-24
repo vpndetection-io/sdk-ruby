@@ -110,8 +110,11 @@ module VPNDetection
       parsed = body.is_a?(String) ? (JSON.parse(body) rescue nil) : body
       return nil unless parsed.is_a?(Hash)
 
-      message = parsed['error'] || parsed['rc']
-      message.is_a?(String) ? message : nil
+      %w[error rc].each do |key|
+        value = parsed[key]
+        return value if value.is_a?(String) && !value.empty?
+      end
+      nil
     end
 
     # Seconds as digits, or an HTTP date, and nothing else: `Float()` would also
