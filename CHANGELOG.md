@@ -2,6 +2,29 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.2.0 - 2026-12-24
+
+### Features
+
+- Middleware: log a refused key and a failed lookup, and warn of a missing key ([`d9f1b10`](https://github.com/vpndetection-io/sdk-ruby/commit/d9f1b10429f632cac7132744858b0be71eaece83))
+- Middleware: match a Symbol or a Range in a block condition, refuse the rest ([`5d70777`](https://github.com/vpndetection-io/sdk-ruby/commit/5d7077767da9d0c37c82a87d56366317e33a2e7d))
+
+### Fixes
+
+- Raise VPNDetection::Error, not retried, in a process forked after a request ([`3a9ed3e`](https://github.com/vpndetection-io/sdk-ruby/commit/3a9ed3ed4aa51eb25f061512e70f4b95fcf76671))
+- Middleware: cut a long User-Agent to the 1,024 bytes the API reads ([`d3931bc`](https://github.com/vpndetection-io/sdk-ruby/commit/d3931bc299b16f06c2ab1a88f701b095bdb8303e))
+- Middleware: warn of a condition on a member inside an object the plan lacks ([`fb43623`](https://github.com/vpndetection-io/sdk-ruby/commit/fb43623f3a9704287e3e7f91d2033f88809e2ddb))
+- Middleware: warn of a missing member inside a list of alternatives ([`9b420f2`](https://github.com/vpndetection-io/sdk-ruby/commit/9b420f27e8f996bd1875ad37c3fa1e988e5e94ec))
+- Middleware: refuse an on_warn or logger that cannot be called, and read false as unset ([`e3b0093`](https://github.com/vpndetection-io/sdk-ruby/commit/e3b0093726cd435d9c27e4825291e70112a2871d))
+- Answer an address or a User-Agent that is no UTF-8 without a raw error ([`c7200e2`](https://github.com/vpndetection-io/sdk-ruby/commit/c7200e2872e1e8e67e9375560412c296d0d419b1))
+- Keep a prefix written with a zone refused ([`2fe1b7d`](https://github.com/vpndetection-io/sdk-ruby/commit/2fe1b7d0842aa374ab680a274e4b21076832bf3e))
+- Wait out a batch's Retry-After with no request still in flight ([`a95cdf0`](https://github.com/vpndetection-io/sdk-ruby/commit/a95cdf03792935918078f52d57338ff04cc07965))
+- Retry a batch answer whose results or errors is not an object ([`9488545`](https://github.com/vpndetection-io/sdk-ruby/commit/9488545c37e1a5760112b1a320648f55d0744c39))
+- Retry a download redirect whose Location is empty ([`def3f98`](https://github.com/vpndetection-io/sdk-ruby/commit/def3f98f8743276305d56c149fe3ef7746125fe0))
+- Leave the API key out of inspect ([`0ff34c3`](https://github.com/vpndetection-io/sdk-ruby/commit/0ff34c34ff6d5226f47cf6e82470b817c88f318d))
+- Take the rc where an error answer's error is empty ([`aef207a`](https://github.com/vpndetection-io/sdk-ruby/commit/aef207a9047099352a49461d42f5b9074841b50d))
+- Middleware: allow_bots sends the User-Agent of 8 more named crawlers ([`c1f4a2f`](https://github.com/vpndetection-io/sdk-ruby/commit/c1f4a2f8a22400f09ffef4ff866550dac693ad1a))
+
 ## 6.1.4 - 2026-12-23
 
 ### Fixes
