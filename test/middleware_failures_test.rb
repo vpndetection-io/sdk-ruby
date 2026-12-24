@@ -161,4 +161,58 @@ class MiddlewareFailuresTest < Minitest::Test
     core(client: VPNDetection::Client.new, api_key: nil)
     assert_empty @warnings, 'a key, or a client of the caller\'s, is warned of nowhere'
   end
+
+  # End to end over a socket: an agent this long makes a URL a server refuses,
+  # and the lookup then failed, so the request passed a condition that refuses it.
+  def test_corpus_a_long_agent_is_cut_to_what_the_api_reads
+    long = MIDDLEWARE.fetch('longAgent')
+    long['agents'].each do |spec|
+      agent = spec['prefix'] + (spec['repeat'] * spec['times'])
+      [agent, agent.b].each do |sent_as|
+        requests = []
+        server = TestServer.new(delay: 0) do |path, _body|
+          requests << path
+          if path.bytesize > 8192
+            [414, '{"error":"URI too long"}']
+          else
+            [200, JSON.generate({ 'ip' => long['ip'], 'is_vpn' => true })]
+          end
+        end
+        subject = core(api_key: API_KEY, base_url: server.base_url, allow_bots: true,
+                       block_condition: long['condition'], ip_selector: ->(_r) { long['ip'] })
+        lookup = subject.evaluate(request(sent_as))
+        server.stop
+
+        why = "#{spec['repeat'].inspect} #{sent_as.encoding}"
+        assert_equal long['expect']['blocked'], lookup.blocked?, "#{why}: #{lookup.error&.message}"
+        assert_equal long['expect']['requests'], requests.length, why
+        query = URI.decode_www_form(URI.parse(requests.first).query, Encoding::BINARY).to_h
+        assert_equal agent.b.byteslice(0, spec['sentBytes']), query['user_agent'].b, why
+      end
+    end
+  end
+
+  def test_an_agent_is_cut_between_characters_and_a_short_one_is_left_alone
+    cut = ->(agent) { VPNDetection::Middleware.cut_agent(agent) }
+    short = 'x' * 1024
+    assert_same short, cut.call(short)
+    assert_equal 'x' * 1024, cut.call('x' * 1025)
+    assert_equal 'x' * 1023, cut.call(('x' * 1023) + "\u20ac")
+    assert_equal 'x' * 1021, cut.call(('x' * 1021) + "\u{1F600}")
+    assert_equal ('x' * 1020) + "\u{1F600}", cut.call(('x' * 1020) + "\u{1F600}y")
+    assert_predicate cut.call(('x' * 1023) + "\u20ac"), :valid_encoding?
+  end
+
+  # The part past the cut is not sent, so it names no crawler either.
+  def test_a_crawler_named_only_past_the_cut_sends_no_agent
+    calls = []
+    Typhoeus.stub(%r{\A#{Regexp.escape(BASE_URL)}/}).and_return do |req|
+      calls << (req.options[:params] || {}).transform_keys(&:to_s)['user_agent']
+      json_response(200, { 'ip' => PUBLIC_IP, 'is_vpn' => false })
+    end
+    subject = core(api_key: API_KEY, allow_bots: true)
+    subject.evaluate(request(('x' * 1024) + ' Googlebot/2.1'))
+
+    assert_equal [nil], calls
+  end
 end

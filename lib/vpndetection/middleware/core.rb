@@ -42,6 +42,10 @@ module VPNDetection
     # How many addresses' agents are remembered at once.
     AGENTS_MAX_ADDRESSES = 10_000
 
+    # The most of a `User-Agent`, in bytes of UTF-8, the middleware reads and
+    # sends: all the API reads of one.
+    MAX_AGENT_BYTES = 1024
+
     # The fewest seconds between two lines of one kind that one middleware logs
     # for failed lookups: a spent quota, a refused key and a failure that passes
     # by itself each keep their own.
@@ -54,6 +58,18 @@ module VPNDetection
     def self.names_crawler?(agent)
       lower = agent.b.downcase(:ascii)
       Crawlers::TERMS.any? { |term| lower.include?(term) }
+    end
+
+    # The first {MAX_AGENT_BYTES} bytes of `agent`, cut between two characters.
+    # A longer one made the lookup's URL too long: the lookup failed, and the
+    # request passed a condition that should have refused it.
+    def self.cut_agent(agent)
+      return agent if agent.bytesize <= MAX_AGENT_BYTES
+
+      # A UTF-8 character is four bytes at most, its later ones 10xxxxxx.
+      cut = MAX_AGENT_BYTES
+      3.times { cut -= 1 if agent.getbyte(cut) & 0xC0 == 0x80 }
+      agent.byteslice(0, cut)
     end
 
     # Reads a request's `User-Agent` where the adapter names no reader: Rack's
@@ -252,7 +268,10 @@ module VPNDetection
       # or nil past the address's bound, which every spelling of the address shares.
       def claim_agent(ip, request)
         agent = @user_agent_of.call(request)
-        return nil unless agent.is_a?(String) && !agent.empty? && Middleware.names_crawler?(agent)
+        return nil unless agent.is_a?(String) && !agent.empty?
+
+        agent = Middleware.cut_agent(agent)
+        return nil unless Middleware.names_crawler?(agent)
 
         # A header the selector reads can name any text, of any length, so only a
         # public address is remembered (a bogon never gets here), as it is sent.
