@@ -136,11 +136,14 @@ module VPNDetection
         @fail_closed = options.fetch(:fail_closed, false)
         @on_missing_field = options.fetch(:on_missing_field, :warn)
         @skip = callable(options[:skip], :skip)
-        @on_warn = options[:on_warn]
+        @on_warn = callable(options[:on_warn], :on_warn)
         # nil is unset: this middleware's 0, not the client's 2 (6.1.0 retried a 500 twice).
         @retries = options[:retries].nil? ? DEFAULT_RETRIES : Retries.checked_count(options[:retries])
         @warned = {}
-        @logger = options[:logger]
+        @logger = options[:logger] || nil
+        unless @logger.nil? || @logger.respond_to?(:error)
+          raise ArgumentError, "vpndetection: logger must respond to error, not #{@logger.inspect}"
+        end
         @log_lock = Mutex.new
         @logged_at = {}
         # The clock, swapped by the suite so no minute has to pass.
@@ -244,10 +247,11 @@ module VPNDetection
         nil
       end
 
-      # `value` when it answers `call`, nil when none was given; anything else is
-      # refused here, or every request would raise NoMethodError.
+      # `value` when it answers `call`, nil when none was given (nil or false);
+      # anything else is refused here, or a request would raise NoMethodError.
       def callable(value, name)
-        return value if value.nil? || value.respond_to?(:call)
+        return nil unless value
+        return value if value.respond_to?(:call)
 
         raise ArgumentError, "vpndetection: #{name} must respond to call, not #{value.inspect}"
       end
