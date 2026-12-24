@@ -49,10 +49,12 @@ class MiddlewareUnknownOptionsTest < Minitest::Test
     Typhoeus::Expectation.clear
   end
 
-  # The core and every warning it made while it was built, through `on_warn`.
+  # The core and every warning it made while it was built, through `on_warn`. A
+  # key is given, since one without a key or a client is warned of too.
   def build(**options)
     warnings = []
-    core = VPNDetection::Middleware::Core.new(SELECTORS.default, **options, on_warn: ->(message) { warnings << message })
+    core = VPNDetection::Middleware::Core.new(SELECTORS.default, api_key: 'k_build', **options,
+                                                                 on_warn: ->(message) { warnings << message })
     [core, warnings]
   end
 
@@ -170,7 +172,7 @@ class MiddlewareUnknownOptionsTest < Minitest::Test
   # The adapter's own keys are its business: it passes them to the core as known, so they are never strays.
   def test_an_adapters_own_options_are_known_and_are_suggested
     warnings = []
-    VPNDetection::Middleware::Core.new(SELECTORS.default, known_options: %i[on_blocked enabled],
+    VPNDetection::Middleware::Core.new(SELECTORS.default, known_options: %i[on_blocked enabled], api_key: 'k_own',
                                                           on_blocked: 1, enabled: true, on_blockd: 2,
                                                           on_warn: ->(message) { warnings << message })
 

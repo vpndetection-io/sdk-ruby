@@ -98,23 +98,25 @@ class QuotaLogTest < Minitest::Test
     assert_equal 2, @log.string.lines.length, 'the capped one is held back by the spent one'
   end
 
-  # Only a quota_exceeded writes the line: a 500, a rate limit, a refused key and an unreachable origin do not.
-  def test_a_failure_that_is_not_a_spent_quota_never_logs
+  # A failure that passes by itself is warned of, never logged as an error: a 500, a rate limit and an
+  # unreachable origin.
+  def test_a_failure_that_passes_is_warned_of_and_logs_no_error
     {
       'a 500' => [500, JSON.generate('error' => 'lookup failed'), {}],
       'a rate limit' => [429, JSON.generate('error' => 'slow down'), { 'Retry-After' => '1' }],
-      'a 401' => [401, JSON.generate('error' => 'bad key'), {}],
     }.each do |name, response|
       @served['9.9.9.9'] = response
-      lookup = core.evaluate(Req.new('9.9.9.9'))
+      warnings = []
+      lookup = core(on_warn: ->(m) { warnings << m }).evaluate(Req.new('9.9.9.9'))
 
+      assert_equal 1, warnings.length, name
       refute_equal :quota_exceeded, lookup.error.kind, name
       assert_nil lookup.result, name
       assert_empty @log.string, "#{name} logs nothing"
     end
 
     @server.stop
-    lookup = core.evaluate(Req.new('9.9.9.9'))
+    lookup = core(on_warn: ->(_m) {}).evaluate(Req.new('9.9.9.9'))
     assert_equal :network, lookup.error.kind
     assert_empty @log.string, 'an unreachable origin logs nothing'
   end

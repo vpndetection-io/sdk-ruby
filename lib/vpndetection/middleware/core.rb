@@ -42,9 +42,11 @@ module VPNDetection
     # How many addresses' agents are remembered at once.
     AGENTS_MAX_ADDRESSES = 10_000
 
-    # The fewest seconds between two logs of a spent quota, per middleware.
-    CAPPED_LOG_EVERY = 60
-    private_constant :AGENTS_TTL, :AGENTS_MAX_ADDRESSES, :CAPPED_LOG_EVERY
+    # The fewest seconds between two lines of one kind that one middleware logs
+    # for failed lookups: a spent quota, a refused key and a failure that passes
+    # by itself each keep their own.
+    LOG_EVERY = 60
+    private_constant :AGENTS_TTL, :AGENTS_MAX_ADDRESSES, :LOG_EVERY
 
     # Whether a `User-Agent` names a crawler, the only kind of agent whose verdict
     # can be `verified` or `spoofed`. It errs toward a match, which costs a lookup.
@@ -60,6 +62,15 @@ module VPNDetection
 
     # Resolve, classify, decide.
     class Core
+      # Failed lookups that say something: a key the API refuses, and a failure
+      # that passes by itself. A `bad_request` says nothing, since a visitor can
+      # cause one.
+      REFUSED_KEY = %i[unauthorized forbidden].freeze
+      PASSING = %i[network server_error rate_limited].freeze
+      NO_KEY = 'no API key is set, so a block_condition may never match. Set api_key to a key from ' \
+               'https://app.vpndetection.io'
+      private_constant :REFUSED_KEY, :PASSING, :NO_KEY
+
       # Every option {#initialize} reads. Any other key does nothing, and building the
       # middleware warns of it, naming the nearest of these.
       OPTIONS = %i[
@@ -85,8 +96,16 @@ module VPNDetection
       #   `bot.verified` is true. A free key never gets a verdict, nor does a key
       #   whose plan does not answer it, so nothing is let through there, and that
       #   is warned of once under `on_missing_field`.
-      # @option options [#error] :logger where a spent quota is logged, at error level
-      #   (see {#evaluate}); a Logger on standard error where none is given.
+      # @option options [#error] :logger where a spent quota and a refused key are
+      #   logged, at error level (see {#evaluate}); a Logger on standard error
+      #   where none is given.
+      # @option options [#call] :on_warn receives the middleware's warnings, and
+      #   at most once a minute the line saying a lookup failed with `network`,
+      #   `server_error` or `rate_limited`. Written to standard error when none
+      #   is given.
+      #
+      # A middleware given no `client` and no `api_key`, or a blank one, is warned
+      # of once, when built.
       #
       # A key outside {OPTIONS} and `known_options`, a misspelling or a string where
       # a symbol is read, is no error: it is warned of once, through `on_warn` or
@@ -106,8 +125,8 @@ module VPNDetection
         @retries = options[:retries].nil? ? DEFAULT_RETRIES : Retries.checked_count(options[:retries])
         @warned = {}
         @logger = options[:logger]
-        @capped_lock = Mutex.new
-        @capped_logged_at = nil
+        @log_lock = Mutex.new
+        @logged_at = {}
         # The clock, swapped by the suite so no minute has to pass.
         @clock = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
         @client = options[:client] || Client.new(
@@ -115,6 +134,7 @@ module VPNDetection
           **{ base_url: options[:base_url] }.compact,
           timeout: options[:timeout].nil? ? DEFAULT_TIMEOUT : options[:timeout]
         )
+        warn_once(NO_KEY) if options[:client].nil? && options[:api_key].to_s.strip.empty?
         warn_unknown_options(options, OPTIONS + known_options)
       end
 
@@ -136,7 +156,10 @@ module VPNDetection
       # logged at error level, naming `quota_exceeded`, at most once a minute
       # per middleware, since every request it refuses would otherwise log: a
       # key past its quota (a 429 with no answer) and an answer that ever
-      # carries `cap_reached` alike. A failure of any other kind logs nothing.
+      # carries `cap_reached` alike. A refused key (`unauthorized`, `forbidden`)
+      # is logged at error level too, and `network`, `server_error` and
+      # `rate_limited` are warned of, each at most once a minute on a clock of
+      # its own. A `bad_request` is logged nowhere.
       def evaluate(request)
         return nil if @skip&.call(request)
 
@@ -163,7 +186,7 @@ module VPNDetection
         begin
           result = @client.lookup(ip, retries: @retries, **(agent ? { user_agent: agent } : {}))
         rescue VPNDetection::Error => e
-          log_quota_exceeded(e)
+          log_failed_lookup(e)
           return Lookup.new(blocked: @fail_closed, ip: ip, error: e)
         end
         decide(ip, result, claim)
@@ -290,28 +313,64 @@ module VPNDetection
                'plan includes it is answered one.')
       end
 
-      # A spent quota, whether the answer came capped (the error carries it) or
-      # as a 429 with none: the one loud signal a site that fails open gets.
-      def log_quota_exceeded(error)
-        return unless error.kind == :quota_exceeded
-        return unless capped_log_due?
-
-        (@logger ||= Logger.new($stderr, progname: 'vpndetection')).error(
-          "lookups are failing with #{error.kind}: #{error.message}. Until the organization's " \
-          'quota resets or its overage cap is raised, each request passes with no answer attached.'
-        )
+      # A failed lookup lets the request through, so each kind the site can act
+      # on, or should know of, is said, never once per request.
+      def log_failed_lookup(error)
+        case error.kind
+        when :quota_exceeded then log_quota_exceeded(error)
+        when *REFUSED_KEY then log_refused_key(error.kind)
+        when *PASSING then log_passing_failure(error.kind)
+        end
       end
 
-      # Whether a minute has passed since this middleware last logged one, of
-      # either kind.
-      def capped_log_due?
-        @capped_lock.synchronize do
-          now = @clock.call
-          return false if @capped_logged_at && now - @capped_logged_at < CAPPED_LOG_EVERY
+      # A spent quota, whether the answer came capped (the error carries it) or
+      # as a 429 with none.
+      def log_quota_exceeded(error)
+        return unless log_due?(:quota)
 
-          @capped_logged_at = now
+        log_error("lookups are failing with #{error.kind}: #{error.message}. Until the organization's " \
+                  'quota resets or its overage cap is raised, each request passes with no answer attached.')
+      end
+
+      # No word of the error's message, the address or the request: each can hold
+      # text someone else wrote.
+      def log_refused_key(kind)
+        return unless log_due?(:refused_key)
+
+        log_error("a lookup raised #{kind}: the API refused this API key, so requests are not being checked. " \
+                  "This one was #{outcome}, with nothing attached. Set an api_key that works (logged at most " \
+                  'once a minute).')
+      end
+
+      # Past any warn-once: it is worth a line a minute for as long as it lasts.
+      def log_passing_failure(kind)
+        return unless log_due?(:passing)
+
+        say("a lookup raised #{kind}, so this request was #{outcome} without being checked (logged at most " \
+            'once a minute).')
+      end
+
+      def outcome
+        @fail_closed ? 'refused' : 'let through'
+      end
+
+      # Whether a minute has passed since this middleware last logged this kind.
+      def log_due?(kind)
+        @log_lock.synchronize do
+          now = @clock.call
+          return false if @logged_at[kind] && now - @logged_at[kind] < LOG_EVERY
+
+          @logged_at[kind] = now
           true
         end
+      end
+
+      def log_error(message)
+        (@logger ||= Logger.new($stderr, progname: 'vpndetection')).error(message)
+      end
+
+      def say(message)
+        @on_warn ? @on_warn.call(message) : Kernel.warn("[vpndetection] #{message}")
       end
 
       def report(message)
@@ -327,7 +386,7 @@ module VPNDetection
         return if @warned[key]
 
         @warned[key] = true
-        @on_warn ? @on_warn.call(message) : Kernel.warn("[vpndetection] #{message}")
+        say(message)
       end
     end
 

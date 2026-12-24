@@ -227,7 +227,7 @@ class MiddlewareTest < Minitest::Test
       "::ffff:10.0.0.1%#{'forged' * 2000}" => '::ffff:10.0.0.1',
     }.each do |text, named|
       warnings = []
-      lookup = core(ip_selector: ->(_r) { text }, on_warn: ->(m) { warnings << m }).evaluate(Req.new)
+      lookup = core(api_key: 'k_zone', ip_selector: ->(_r) { text }, on_warn: ->(m) { warnings << m }).evaluate(Req.new)
 
       assert_includes warnings.first, "resolved the client address as #{named}, which is not a public address"
       refute_match(/forged|\[2J|%|[[:cntrl:]]/, warnings.first)
@@ -381,6 +381,7 @@ class MiddlewareTest < Minitest::Test
     warnings = []
     subject = VPNDetection::Middleware::Core.new(
       ->(_r) { nil },
+      api_key: 'k_unresolved',
       block_condition: { 'is_vpn' => true },
       on_warn: ->(m) { warnings << m }
     )
