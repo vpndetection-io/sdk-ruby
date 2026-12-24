@@ -280,21 +280,20 @@ module VPNDetection
     end
 
     # The two maps of a batch answer, each present even when empty. An answer
-    # carrying neither is unreadable as a whole, and is retried as one.
+    # carrying neither, or one that is no object, is unreadable as a whole, and
+    # is retried as one.
     def self.batch_body(response)
       raise Error.from_transport(response) if transport_failure?(response)
       raise Error.from_status(response.code, response.headers, response.body) unless response.success?
 
       body = parse_object(response)
-      unless body['results'].is_a?(Hash) || body['errors'].is_a?(Hash)
-        raise Error.new(:server_error, 'the batch answer carried neither results nor errors',
+      maps = %w[results errors].select { |name| body.key?(name) }
+      unless !maps.empty? && maps.all? { |name| body[name].is_a?(Hash) }
+        raise Error.new(:server_error, 'the batch answer carried no results and errors object',
                         status: response.code)
       end
 
-      {
-        'results' => body['results'].is_a?(Hash) ? body['results'] : {},
-        'errors' => body['errors'].is_a?(Hash) ? body['errors'] : {},
-      }
+      { 'results' => body.fetch('results', {}), 'errors' => body.fetch('errors', {}) }
     end
 
     # The JSON object a 2xx OAuth answer carries. A refusal the authorization
