@@ -24,9 +24,6 @@ module VPNDetection
     module Condition
       BOUND_KEYS = %w[gte gt lte lt].freeze
 
-      # The objects every plan answers whose members a plan can still leave out.
-      PARTLY_PAID = %w[asn].freeze
-
       module_function
 
       # Whether an answer satisfies the condition, and should therefore be
@@ -35,16 +32,15 @@ module VPNDetection
         Array(wrap(condition)).any? { |one| matches_object?(one, result.raw) }
       end
 
-      # The members a condition names that this answer did not carry: a top-level
-      # member, or the AS's paid one, `asn.type`, by its path.
+      # The members a condition names that this answer did not carry, each by its
+      # path: a top-level one (`vpn`), or one inside an object the answer does
+      # carry (`vpn.confidence`, `location.city`).
       #
       # A field your plan does not include is absent rather than false, so a
       # condition naming one can never match and the block would silently never
-      # fire. Gating is per top-level member, which is why only the first path
-      # segment is checked: a detail object present but empty is a real answer
-      # meaning the flag is false, not a plan gap. `asn` is the one object every
-      # plan gets that also holds a paid member (`type`), so it is read member by
-      # member, and a populated one carries every other.
+      # fire. An object served empty is a real answer meaning the flag is false,
+      # not a plan gap, so nothing inside it is missing. A populated one leaves a
+      # member out only where the plan does.
       #
       # A locally answered bogon is synthesized in the widest shape, but it
       # carries no user agent verdict, which only a sent agent earns: the core
@@ -133,16 +129,28 @@ module VPNDetection
         condition.each do |member, want|
           next if constraint_count(want).zero?
 
-          name = member.to_s
-          path = "#{prefix}#{name}"
-          unless value.key?(name)
+          path = "#{prefix}#{member}"
+          unless value.key?(member.to_s)
             missing << path unless missing.include?(path)
             next
           end
-          got = value[name]
-          next unless prefix.empty? && PARTLY_PAID.include?(name) && want.is_a?(Hash) && !bound?(want)
+          next unless want.is_a?(Hash) && !bound?(want)
 
-          collect_missing(want, got, "#{path}.", missing) if got.is_a?(Hash) && !got.empty?
+          collect_nested(want, value[member.to_s], "#{path}.", missing)
+        end
+      end
+
+      # A list is never missing, and an object served empty is a real answer. A
+      # number, a string or a flag holds no members, so every term inside one is
+      # missing: a misspelled bound operator, `gtee` for `gte`, reads as one.
+      def collect_nested(condition, got, prefix, missing)
+        case got
+        when Hash then collect_missing(condition, got, prefix, missing) unless got.empty?
+        when String, Numeric, true, false
+          condition.each do |member, want|
+            path = "#{prefix}#{member}"
+            missing << path unless constraint_count(want).zero? || missing.include?(path)
+          end
         end
       end
 

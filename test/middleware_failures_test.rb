@@ -215,4 +215,33 @@ class MiddlewareFailuresTest < Minitest::Test
 
     assert_equal [nil], calls
   end
+
+  def test_a_misspelled_bound_operator_is_reported_by_its_path
+    c = MIDDLEWARE['conditions'].find { |entry| entry['name'] == 'misspelled-bound-operator' }
+    stub_lookups(c['body']['ip'] => { body: c['body'] })
+    subject = core(client: VPNDetection::Client.new(cache: false), block_condition: c['condition'],
+                   ip_selector: ->(_r) { c['body']['ip'] })
+
+    2.times { refute_predicate subject.evaluate(request), :blocked? }
+
+    assert_equal 1, @warnings.length, @warnings.inspect
+    assert_includes @warnings.first, 'resproxy.hits.gtee'
+  end
+
+  # A number, a string or a flag holds no members; an empty object and a list do.
+  def test_a_condition_nested_inside_a_value_reports_each_term_and_a_list_or_empty_object_none
+    body = { 'ip' => PUBLIC_IP, 'vpn' => {}, 'web' => [], 'hostname' => 'a.example.test', 'is_tor' => false,
+             'resproxy' => { 'hits' => 7 } }
+    result = VPNDetection::Result.new(body)
+    missing = lambda do |condition|
+      VPNDetection::Middleware::Condition.missing_members(condition, result).sort
+    end
+
+    assert_equal ['hostname.gtee'], missing.call({ hostname: { gtee: 'x' } })
+    assert_equal ['is_tor.gtee'], missing.call({ is_tor: { gtee: 1 } })
+    assert_equal ['resproxy.hits.gte', 'resproxy.hits.gtee'], missing.call({ resproxy: { hits: { gte: 1, gtee: 2 } } })
+    assert_empty missing.call({ vpn: { provider: 'x' } })
+    assert_empty missing.call({ web: { port: 443 } })
+    assert_empty missing.call({ resproxy: { hits: { gte: 1 } } })
+  end
 end
