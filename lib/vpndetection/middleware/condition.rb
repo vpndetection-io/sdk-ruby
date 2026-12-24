@@ -14,9 +14,9 @@ module VPNDetection
     #   { vpn: { confidence: %w[high medium] } }
     #   [{ is_tor: true }, { is_resproxy: true }]   # a list is OR
     #
-    # A value may be a scalar (equality, strings without regard to case), an
-    # Array meaning any-of, a Hash of `gte`/`gt`/`lte`/`lt` bounding a number,
-    # or a nested condition. A term on a member the answer holds as a list
+    # A value may be a scalar (equality, strings without regard to case, and a
+    # Symbol as its name), a Range covering a number, an Array meaning any-of, a
+    # Hash of `gte`/`gt`/`lte`/`lt` bounding a number, or a nested condition. A term on a member the answer holds as a list
     # matches when any element matches it. A member set to `false` or `nil` is
     # ignored entirely - a condition states the positive signals you act on, so
     # there is no way to write "block when this is false", which would otherwise
@@ -59,13 +59,15 @@ module VPNDetection
       # writes that on purpose, and failing when the middleware is built beats
       # discovering it in production. And one that would raise on every request
       # instead: a condition that is no Hash, or a bound whose limit is no number
-      # (6.1.0 built each of them, and a NaN limit blocked every answer).
+      # (6.1.0 built each of them, and a NaN limit blocked every answer). And one
+      # holding a value nothing in an answer can match, a Regexp say, which
+      # would refuse nobody.
       def validate!(condition)
         return if condition.nil?
 
         wrap(condition).each do |one|
           check_shape!(one, condition)
-          check_limits!(one, '')
+          check_values!(one, '')
           next unless constraint_count(one).zero?
 
           raise ArgumentError,
@@ -96,17 +98,40 @@ module VPNDetection
               "vpndetection: block_condition must be a Hash or a list of them, not #{condition.inspect}"
       end
 
-      # Every bound, at any depth, sets a limit, and each limit it sets is a finite
-      # number. A bound with no limit is no term, which narrows nothing: a limit read
-      # from a setting that came back nil must not quietly widen what is blocked.
-      def check_limits!(value, path)
+      # Every term, at any depth, is one an answer can match. Every bound sets a
+      # limit, and each limit it sets is a finite number. A bound with no limit is
+      # no term, which narrows nothing: a limit read from a setting that came back
+      # nil must not quietly widen what is blocked.
+      def check_values!(value, path)
         case value
-        when Array then value.each { |entry| check_limits!(entry, path) }
+        when Array then value.each { |entry| check_values!(entry, path) }
         when Hash
           return check_bound!(value, path) if bound?(value)
 
-          value.each { |member, want| check_limits!(want, "#{path}#{member}.") }
+          value.each { |member, want| check_values!(want, "#{path}#{member}.") }
+        when Range then check_range!(value, path)
+        when String, Symbol, Numeric, true, false, nil then nil
+        else
+          raise ArgumentError,
+                "vpndetection: block condition #{path.chomp('.')} is a #{value.class}, which can never match " \
+                "an answer: #{value.inspect}. Use a String, a Symbol, a number, a Range, true, an Array of " \
+                'these, or a nested condition'
         end
+      end
+
+      # A Range is matched against a number, so it has one at an end at least,
+      # and holds something.
+      def check_range!(range, path)
+        ends = [range.begin, range.end].compact
+        numbers = ends.all? { |limit| limit.is_a?(Numeric) && limit.real? }
+        return if numbers && !ends.empty? && !(ends.length == 2 && empty_range?(range))
+
+        raise ArgumentError,
+              "vpndetection: block condition #{path.chomp('.')} is a Range that holds no number: #{range.inspect}"
+      end
+
+      def empty_range?(range)
+        range.exclude_end? ? range.begin >= range.end : range.begin > range.end
       end
 
       def check_bound!(bound, path)
@@ -180,6 +205,9 @@ module VPNDetection
           # Providers are lowercase slugs on the wire and a caller should not
           # have to know that, so a string compares without case.
           got.is_a?(String) && want.casecmp?(got)
+        when Symbol then got.is_a?(String) && want.name.casecmp?(got)
+        when Range then got.is_a?(Numeric) && want.cover?(got)
+        when nil then false
         when true, false then want == got
         when Numeric then got.is_a?(Numeric) && !got.is_a?(TrueClass) && want == got
         else want == got
