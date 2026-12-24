@@ -166,9 +166,17 @@ module VPNDetection
             missing << path unless missing.include?(path)
             next
           end
-          next unless want.is_a?(Hash) && !bound?(want)
+          nested(want).each { |one| collect_nested(one, value[member.to_s], "#{path}.", missing) }
+        end
+      end
 
-          collect_nested(want, value[member.to_s], "#{path}.", missing)
+      # The nested conditions a term holds: itself, or each one in a list of
+      # alternatives.
+      def nested(want)
+        case want
+        when Hash then bound?(want) ? [] : [want]
+        when Array then want.flat_map { |entry| nested(entry) }
+        else []
         end
       end
 
