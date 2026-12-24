@@ -71,6 +71,11 @@ module VPNDetection
     # `X-Api-Key` and an empty `apikey` query parameter. The API answers 401 to
     # the first of those, which is not what a caller with no key asked for.
     class Config < Configuration
+      # Without the key, which the default one printed with every other member.
+      def inspect
+        "#<#{self.class.name} base_url=#{base_url.inspect}>"
+      end
+
       def initialize(api_key: nil, base_url: DEFAULT_BASE_URL, timeout: DEFAULT_TIMEOUT)
         super()
         uri = URI.parse(base_url)
@@ -98,6 +103,12 @@ module VPNDetection
     def initialize(config = Config.new)
       super
       @default_headers['User-Agent'] = "vpndetection-ruby/#{VERSION}"
+    end
+
+    # The base URL alone. A client, its `database` and `oauth` and the middleware
+    # core each hold one of these, and printing any of them printed the API key.
+    def inspect
+      "#<#{self.class.name} base_url=#{@config.base_url.inspect}>"
     end
 
     # `follow_location = opts[:follow_location] || true` in the generated client
