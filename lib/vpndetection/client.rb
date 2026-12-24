@@ -401,48 +401,71 @@ module VPNDetection
     end
 
     def run_hydra(chunks, agents, answers, concurrency, retries, timeout, boarded)
-      hydra = Typhoeus::Hydra.new(max_concurrency: concurrency)
       attempts = Hash.new(0)
-
-      enqueue = lambda do |chunk|
-        sent = chunk.filter_map { |ip| [ip, agents[ip]] if agents.key?(ip) }.to_h
-        request = @transport.batch_request(chunk, timeout: timeout, user_agents: sent)
-        request.on_complete do |response|
-          outcome = settle(chunk, agents, response, attempts, retries, enqueue)
-          outcome&.each do |ip, answer|
-            answers[ip] = answer
-            flight = boarded[ip]
-            state = answer.is_a?(Result) ? :served : :failed
-            unboard(key_of(ip, agents[ip]), flight, state, answer) unless flight.nil?
+      waiting = chunks.dup
+      # One round sends until a chunk asks to wait, lets what is in flight finish,
+      # and waits with nothing open: a sleep inside a hydra's callback stops every
+      # request it holds, which then ran out of time and were sent again.
+      until waiting.empty?
+        held = []
+        due = nil
+        hydra = Typhoeus::Hydra.new(max_concurrency: concurrency)
+        enqueue = lambda do |chunk|
+          sent = chunk.filter_map { |ip| [ip, agents[ip]] if agents.key?(ip) }.to_h
+          request = @transport.batch_request(chunk, timeout: timeout, user_agents: sent)
+          request.on_complete do |response|
+            outcome, delay = settle(chunk, agents, response, attempts, retries)
+            if outcome.nil?
+              held << chunk
+              due = [due, monotonic + delay].compact.max
+            end
+            outcome&.each do |ip, answer|
+              answers[ip] = answer
+              flight = boarded[ip]
+              state = answer.is_a?(Result) ? :served : :failed
+              unboard(key_of(ip, agents[ip]), flight, state, answer) unless flight.nil?
+            end
+            # Nothing new starts once a chunk waits: the delay is asked of every request.
+            enqueue.call(waiting.shift) unless waiting.empty? || !held.empty?
           end
+          hydra.queue(request)
         end
-        hydra.queue(request)
-      end
 
-      chunks.each { |chunk| enqueue.call(chunk) }
-      hydra.run
+        concurrency.times do
+          break if waiting.empty?
+
+          enqueue.call(waiting.shift)
+        end
+        hydra.run
+        sleep([due - monotonic, 0].max) unless due.nil?
+        waiting = held + waiting
+      end
+    end
+
+    def monotonic
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
 
     # One POST /batch, mapped back onto the addresses it was asked about. A
     # chunk-level failure - the call refused, the transport failing, the retries
     # exhausted - becomes every address's error, exactly as it would have been
     # had each been looked up alone.
-    def settle(chunk, agents, response, attempts, retries, enqueue)
+    #
+    # Answers [outcome, nil], or [nil, seconds] for a chunk to send again after
+    # waiting that long.
+    def settle(chunk, agents, response, attempts, retries)
       body = Transport.batch_body(response)
-      chunk.to_h do |ip|
+      outcome = chunk.to_h do |ip|
         answer = batch_answer(ip, body)
         @cache&.set(key_of(ip, agents[ip]), answer) if answer.is_a?(Result)
         [ip, answer.is_a?(Result) ? entry_of(answer) : answer]
       end
+      [outcome, nil]
     rescue Error => e
-      return chunk.to_h { |ip| [ip, e] } unless e.retryable? && attempts[chunk] < retries
+      return [chunk.to_h { |ip| [ip, e] }, nil] unless e.retryable? && attempts[chunk] < retries
 
       attempts[chunk] += 1
-      # Sleeping here stalls the whole hydra, which is what a server-supplied
-      # delay asks for: it is telling every request to this host to back off.
-      sleep(Retries.delay_for(e, attempts[chunk]))
-      enqueue.call(chunk)
-      nil
+      [nil, Retries.delay_for(e, attempts[chunk])]
     end
 
     # What a batch takes for an address another call was fetching: that call's
