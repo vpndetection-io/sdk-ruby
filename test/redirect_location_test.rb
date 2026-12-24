@@ -7,7 +7,12 @@ require_relative 'test_helper'
 class RedirectLocationTest < Minitest::Test
   include TestHelper
 
+  def setup
+    Typhoeus::Config.block_connection = true
+  end
+
   def teardown
+    Typhoeus::Config.block_connection = false
     Typhoeus::Expectation.clear
   end
 
@@ -15,7 +20,7 @@ class RedirectLocationTest < Minitest::Test
     ['', '  '].each do |location|
       Typhoeus::Expectation.clear
       sent = []
-      Typhoeus.stub(%r{/api/v2/database/download}).and_return do |request|
+      Typhoeus.stub(%r{/api/v1/database/download}).and_return do |request|
         sent << request
         Typhoeus::Response.new(code: 302, headers: { 'Location' => location })
       end

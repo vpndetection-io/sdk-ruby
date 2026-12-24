@@ -56,7 +56,7 @@ class ForkTest < Minitest::Test
 
   def test_a_download_in_a_fork_raises_the_sdks_own_error
     lines = in_child do
-      Typhoeus.stub(%r{/api/v2/database/download}).and_return(
+      Typhoeus.stub(%r{/api/v1/database/download}).and_return(
         Typhoeus::Response.new(code: 302, headers: { 'Location' => "#{@server.base_url}/blob" })
       )
       @client.database.download_bytes('asn_v1', 'csvgz')
