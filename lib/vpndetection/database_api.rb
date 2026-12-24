@@ -3,8 +3,9 @@
 module VPNDetection
   # The licensed database downloads, reached as `client.database`.
   #
-  # Access is granted by contract rather than self-serve, so every method here
-  # needs a key carrying the `db.download` scope.
+  # Every organization can download Tor IP, Relay IP and Relay Provider from the
+  # start; the others need a license. Every method here needs a key carrying the
+  # `db.download` scope.
   #
   # Every JSON call here takes `timeout:`, in seconds, bounding each ATTEMPT of
   # that call alone and overriding the bound the client was built with; one the
@@ -19,7 +20,8 @@ module VPNDetection
       @retries = retries
     end
 
-    # The database FAMILIES your organization is licensed to download.
+    # Every database FAMILY we publish, with `standing` saying which your
+    # organization is licensed to download.
     #
     # A license is held against the family, while a download names one version,
     # so the IDs {#download}, {#download_bytes}, {#download_url} and {#checksums}

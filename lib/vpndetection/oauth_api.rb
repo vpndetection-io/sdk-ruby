@@ -20,8 +20,10 @@ module VPNDetection
   #
   # A program on the person's own machine starts a device sign-in, shows them a
   # code to approve in their browser, and waits for the tokens, which can carry
-  # one of their API keys so nobody pastes a key by hand. Only a registered
-  # client ID works; they are issued on request from support@vpndetection.io.
+  # one of their API keys so nobody pastes a key by hand. Only a client VPNDetection
+  # registered, such as its CLI, can use the device flow; any other app uses the
+  # authorization code flow, and its client ID is the https URL of a client
+  # metadata document it serves, or the ID that registering returns.
   #
   # No request made here carries the API key this client was built with. Every
   # method that makes a request takes `timeout:`, seconds per attempt, for that

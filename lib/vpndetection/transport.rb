@@ -67,9 +67,9 @@ module VPNDetection
     end
 
     # The generated Configuration applies EVERY security scheme the spec lists,
-    # so a client with no key in code would send `Authorization: Bearer `, an empty
-    # `X-Api-Key` and an empty `apikey` query parameter. The API answers 401 to
-    # the first of those, which is not what a caller with no key asked for.
+    # so a client with no key in code would send `Authorization: Bearer ` and an
+    # empty `apikey` query parameter: credentials nobody gave, though the API
+    # reads both as no key.
     class Config < Configuration
       # Without the key, which the default one printed with every other member.
       def inspect
@@ -160,7 +160,7 @@ module VPNDetection
     # dataset into memory, not to stop object storage from moving a bucket.
     #
     # The whole-request timeout is dropped and only the connect phase is bounded.
-    # Ten seconds is a sane ceiling on a lookup and the wrong one on 1.79 GB.
+    # A bound that suits a lookup is the wrong one on 1.79 GB.
     def storage_request(url)
       options = {
         method: :get,

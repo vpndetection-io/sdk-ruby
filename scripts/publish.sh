@@ -8,9 +8,8 @@
 #   GEM_HOST_API_KEY=... ./scripts/publish.sh            # publish
 #   GEM_HOST_API_KEY=... DRY_RUN=1 ./scripts/publish.sh  # rehearse
 #
-# The first release has to come through here: RubyGems attaches a trusted
-# publisher to an EXISTING gem, so there is nothing to configure until the gem
-# exists. The key must be able to push WITHOUT an interactive OTP, so create it
+# A first release can come through here, or through a pending trusted publisher.
+# The key must be able to push WITHOUT an interactive OTP, so create it
 # with MFA not required for that scope.
 
 set -euo pipefail

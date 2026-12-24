@@ -782,7 +782,7 @@ class ClientTest < Minitest::Test
       request = VPNDetection::Transport.new(config).lookup_request('1.1.1.1')
 
       # The generated Configuration would apply all three schemes at once, and an
-      # empty `Authorization: Bearer ` is answered with a 401.
+      # empty `Authorization: Bearer ` is a credential nobody gave.
       refute request.options[:headers].key?('Authorization'), api_key.inspect
       refute request.options[:headers].key?('X-Api-Key')
       assert_empty request.options[:params]
