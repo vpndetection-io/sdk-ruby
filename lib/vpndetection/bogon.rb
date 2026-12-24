@@ -45,6 +45,7 @@ module VPNDetection
     #
     # @api private
     def carried(ip)
+      return ip unless ip.to_s.valid_encoding?
       return ip if ip.to_s.include?('%') && bogon?(ip)
 
       text = unmapped(ip)
@@ -67,7 +68,14 @@ module VPNDetection
     #
     # @api private
     def address?(text)
-      text.match?(PLAIN) && !parse(text).nil?
+      text.valid_encoding? && text.match?(PLAIN) && !parse(text).nil?
+    end
+
+    # Whether `ip` can be written as UTF-8, which a batch's body holds.
+    #
+    # @api private
+    def utf8?(ip)
+      ip.to_s.dup.force_encoding(Encoding::UTF_8).valid_encoding?
     end
 
     # The location members a bogon answers 0 rather than an empty string, as the
@@ -120,8 +128,9 @@ module VPNDetection
 
     def parse(ip)
       text = ip.to_s
-      # IPAddr accepts a prefix, and "10.0.0.0/8" is not an address.
-      return nil if text.include?('/')
+      # IPAddr accepts a prefix, and "10.0.0.0/8" is not an address. A byte that
+      # is no UTF-8 raised a raw ArgumentError out of its parser.
+      return nil if !text.valid_encoding? || text.include?('/')
 
       IPAddr.new(text)
     rescue IPAddr::Error

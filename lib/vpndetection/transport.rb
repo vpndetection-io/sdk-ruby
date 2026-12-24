@@ -45,6 +45,13 @@ module VPNDetection
             "timeout must be a number of seconds from 0 (no bound) to #{LONGEST_TIMEOUT}, not #{timeout.inspect}"
     end
 
+    # `text` as the UTF-8 a JSON body holds, each byte that is none of it
+    # replaced.
+    def self.utf8(text)
+      text = text.to_s.dup.force_encoding(Encoding::UTF_8)
+      text.valid_encoding? ? text : text.scrub
+    end
+
     # The key as sent: trimmed, and nil when nothing is left. Through 5.10.1 a key
     # of blanks went out as `Authorization: Bearer` and a padded one padded, and
     # curl passed a control character on, so a key ending in a CR LF and a line
@@ -211,8 +218,11 @@ module VPNDetection
     # address as it is in `ips`, is sent only when it holds an entry, never as
     # `{}`: the spec types it an object, never null or empty.
     def batch_request(ips, timeout: nil, user_agents: nil)
-      body = { ips: ips }
-      body[:user_agents] = user_agents unless user_agents.nil? || user_agents.empty?
+      body = { ips: ips.map { |ip| Transport.utf8(ip) } }
+      # An agent holding a byte that is no UTF-8 would raise out of the whole batch.
+      unless user_agents.nil? || user_agents.empty?
+        body[:user_agents] = user_agents.to_h { |ip, agent| [Transport.utf8(ip), Transport.utf8(agent)] }
+      end
       build_request(
         :POST, BATCH_PATH,
         header_params: { 'Accept' => 'application/json', 'Content-Type' => 'application/json' },

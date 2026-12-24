@@ -248,6 +248,10 @@ module VPNDetection
       pending = []
 
       addresses.each do |ip|
+        unless Bogon.utf8?(ip)
+          answers[ip] = Error.new(:bad_request, "#{ip.inspect} is not an IP address")
+          next
+        end
         hit = Bogon.bogon?(ip) ? Bogon.result(ip) : @cache&.get(key_of(ip, agents[ip]))
         hit.nil? ? pending << ip : answers[ip] = entry_of(hit)
       end
