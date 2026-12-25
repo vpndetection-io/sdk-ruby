@@ -406,12 +406,12 @@ module VPNDetection
                        created],
     }.freeze
 
-    # The members the spec stopped requiring, because the free plan's answer leaves them out
-    # (`asn.type` in 2026.11.26, `is_vpn` in 2026.11.28): absent reads as absent, as any member
-    # a plan leaves out does. A served null is still refused, as it was while they were required.
+    # Optional members refused as null: a plan leaves a member out and never sends it null, so a
+    # null is no answer, and `included?` would say the plan has it. That is every member of a
+    # lookup beside `ip`, and `asn.type`.
     NEVER_NULL = {
       'Asn' => %i[type],
-      'LookupResponse' => %i[is_vpn],
+      'LookupResponse' => (LookupResponse.openapi_types.keys - REQUIRED.fetch('LookupResponse')).freeze,
     }.freeze
 
     # RFC 3339's full-date, the spec's `date`, and its date-time, the spec's
