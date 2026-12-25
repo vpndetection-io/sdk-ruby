@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.3.0 - 2026-12-25
+
+### Fixes
+
+- Refuse text that is no IP address in lookup, with nothing sent ([`fec6206`](https://github.com/vpndetection-io/sdk-ruby/commit/fec620673b8ab5f1eaf191ec893d1194018bec2a))
+- Refuse a lookup answer holding a null member, such as vpn or web ([`793c1b9`](https://github.com/vpndetection-io/sdk-ruby/commit/793c1b94fdd0717fd74b13e9578432428340ae75))
+- Read a `::` before five groups and a dotted tail as the address it is ([`7f49a0d`](https://github.com/vpndetection-io/sdk-ruby/commit/7f49a0d66fe69504a27812f83fdf8706b1b80c37))
+- Middleware: the used-up quota's log line says a refusal under fail_closed ([`3b01945`](https://github.com/vpndetection-io/sdk-ruby/commit/3b01945bafe385b94a7c729e6a95f6d8a590a2dc))
+- Middleware: recognize 7 more crawlers ([`5c1681f`](https://github.com/vpndetection-io/sdk-ruby/commit/5c1681f91ec5dff2041f95d682fea03a7fd20aab))
+
 ## 6.2.0 - 2026-12-24
 
 ### Features
