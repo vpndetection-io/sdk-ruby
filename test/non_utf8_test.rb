@@ -70,9 +70,11 @@ class NonUtf8Test < Minitest::Test
       assert_equal [PUBLIC_IP], bodies.first['ips'], ip.inspect
       next if ip.encoding == Encoding::BINARY
 
-      stub_lookups({})
+      calls = stub_lookups({})
       error = assert_raises(VPNDetection::Error, ip.inspect) { client.lookup(ip) }
       assert_equal :bad_request, error.kind
+      # A zoned public address is sent as passed, whatever its zone holds.
+      assert_empty calls, ip.inspect unless ip == BROKEN_ZONE
       refute client.bogon?(ip)
     end
   end
@@ -89,7 +91,7 @@ class NonUtf8Test < Minitest::Test
 
     refute_predicate lookup, :blocked?
     assert_equal :bad_request, lookup.error.kind
-    assert_equal ["#{BASE_URL}/8.8.8.%EF%BF%BD"], calls, 'sent with the bad byte replaced, and refused'
+    assert_empty calls, 'no address once the bad byte is replaced, so nothing is sent'
   end
 
   # A UTF-16 string is valid and still raised Encoding::CompatibilityError.

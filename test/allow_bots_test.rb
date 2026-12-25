@@ -261,7 +261,7 @@ class AllowBotsTest < Minitest::Test
   end
 
   # Nor is anything kept for text that is no address, which can be of any length: no agent is
-  # sent, and the lookup fails as the API refuses it, open or closed as configured.
+  # sent, and the lookup fails as a refused one does, open or closed as configured.
   def test_text_that_is_no_address_is_not_remembered_and_fails_as_refused
     @refuse = true
     texts = ['z' * 8192, "#{PEER} #{'z' * 8192}", "2606:4700:4700::1111%#{'z' * 8192}", "#{PEER}:443",
@@ -276,7 +276,7 @@ class AllowBotsTest < Minitest::Test
       end
       assert_empty remembered(subject)
     end
-    assert_equal texts.length * 2, @queries.length
+    assert_equal 2, @queries.length, 'the zoned public address alone is sent'
     assert_empty agents_sent.compact
   end
 

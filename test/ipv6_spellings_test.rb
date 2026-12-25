@@ -139,7 +139,7 @@ class Ipv6SpellingsTest < Minitest::Test
     bogon = c.lookup('FE80:0:0:0:0:0:0:1')
     mapped = c.lookup('::FFFF:10.0.0.1')
     c.lookup('8.8.8.8')
-    c.lookup('[2606:4700:4700:0:0:0:0:1111]')
+    assert_raises(VPNDetection::Error) { c.lookup('[2606:4700:4700:0:0:0:0:1111]') }
     c.lookup('2606:4700:4700::1111%eth0')
     batched = c.lookup_batch(['FE80:0:0:0:0:0:0:1', 'fe80::1', '9.9.9.9'])
 
@@ -148,7 +148,7 @@ class Ipv6SpellingsTest < Minitest::Test
     assert_equal '10.0.0.1', mapped.ip
     assert_equal ['FE80:0:0:0:0:0:0:1', 'fe80::1', '9.9.9.9'], batched.keys
     assert_equal ['FE80:0:0:0:0:0:0:1', 'fe80::1', '9.9.9.9'], batched.values.map(&:ip)
-    assert_equal ['8.8.8.8', '[2606:4700:4700:0:0:0:0:1111]', '2606:4700:4700::1111%eth0'], @lookups.map(&:first)
+    assert_equal ['8.8.8.8', '2606:4700:4700::1111%eth0'], @lookups.map(&:first)
     assert_equal [{ 'ips' => ['9.9.9.9'] }], @batches
   end
 

@@ -68,8 +68,13 @@ module VPNDetection
     #
     # @api private
     def address?(text)
-      text.valid_encoding? && text.match?(PLAIN) && !parse(text).nil?
+      text.valid_encoding? && text.match?(PLAIN) && !parse(text.sub(LONE_LEADING_GAP, '0:')).nil?
     end
+
+    # The one spelling IPAddr refuses and the API reads: a `::` standing for the single group before
+    # five others and a dotted tail, as in `::1:2:3:4:5:1.2.3.4`.
+    LONE_LEADING_GAP = /\A::(?=(?:\h{1,4}:){5}\d+\.[\d.]+\z)/
+    private_constant :LONE_LEADING_GAP
 
     # Whether `ip` can be written as UTF-8, which a batch's body holds.
     #

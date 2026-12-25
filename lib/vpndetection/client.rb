@@ -88,8 +88,9 @@ module VPNDetection
 
     # Classify one address.
     #
-    # A bogon is answered locally and never reaches the network. Everything else
-    # is served, then cached for this instance.
+    # A bogon is answered locally and never reaches the network, and text that
+    # is no IP address is refused there too. Everything else is served, then
+    # cached for this instance.
     #
     # A spent quota raises `:quota_exceeded`, a 429 without `Retry-After` that
     # is never retried, until the quota resets.
@@ -109,16 +110,24 @@ module VPNDetection
     #   from the address's plain answer and from another agent's. A bogon is still
     #   answered locally, with no `user_agent`.
     # @raise [ArgumentError] for a `user_agent` that is not a String.
+    # @raise [Error] `:bad_request`, with no status and nothing sent, for text
+    #   that is no IP address.
     # @raise [Error] `:quota_exceeded` for a spent quota or a capped answer, as above.
     def lookup(ip, retries: nil, timeout: nil, user_agent: nil)
       # Here as well as in the transport: a bogon or a cached answer returns before any request.
       Transport.checked_timeout(timeout) unless timeout.nil?
       Retries.checked_count(retries) unless retries.nil?
       agent = Transport.checked_user_agent(user_agent)
+      # A UTF-16 string raised Encoding::CompatibilityError out of the tests below.
+      raise not_an_address unless ip.to_s.encoding.ascii_compatible?
+
       # Judged, cached and sent as the address it carries: the IPv4 one if it is
       # mapped, an IPv6 one in its canonical text.
       ip = Bogon.carried(ip)
       return Bogon.result(ip) if Bogon.bogon?(ip)
+      # The address is a path of its own on the API, so other text is another
+      # call: `myip` answers for the caller's own address.
+      raise not_an_address unless Bogon.address?(Bogon.unzoned(ip.to_s))
 
       key = key_of(ip, agent)
       loop do
@@ -283,6 +292,11 @@ module VPNDetection
     end
 
     private
+
+    # In the API's own words, and never with the text given: a visitor may have written it.
+    def not_an_address
+      Error.new(:bad_request, 'not a valid IP address')
+    end
 
     # Whether `value` can be a batch's concurrency: chunks in flight are counted
     # whole, and a hydra allowed fewer than one runs nothing.
