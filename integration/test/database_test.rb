@@ -15,13 +15,12 @@ require 'tmpdir'
 require_relative '../lib/staging'
 
 class DatabaseTest < Minitest::Test
-  # The max organization licenses cdn_ip for license_type, and at ~10 KB it is
-  # the only dataset small enough to move in CI.
+  # The max organization licenses cdn_ip for license_type, and it is the only
+  # dataset small enough to move in CI.
   DATASET_ID = 'cdn_ip_v1'
   FORMAT = 'csvgz'
-  # 8 MiB against a ~10 KB dataset. Three orders of magnitude of headroom, so
-  # tripping it means the suite is pointed somewhere unintended, which is exactly
-  # when a transfer must not go ahead.
+  # Far above the dataset's size, so tripping it means the suite is pointed
+  # somewhere unintended, which is exactly when a transfer must not go ahead.
   CEILING = 8 * 1024 * 1024
   # A real catalogue ID the max organization holds no license for.
   UNLICENSED_ID = 'hosting_ip_v1'

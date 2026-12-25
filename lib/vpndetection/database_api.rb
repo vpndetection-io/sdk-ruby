@@ -99,11 +99,10 @@ module VPNDetection
 
     # Download one dataset file and hand back its bytes.
     #
-    # **This holds the entire file in memory**, and the catalog spans five orders
-    # of magnitude: `cdn_ip_v1` is 10 KB while `resproxy_ip_90d_v1` is 1.79 GB.
-    # Reach for it at the small end, where the bytes go straight into a parser,
-    # and use {#download} for anything you have not measured. `build` asks for
-    # one build, as in {#download_url}.
+    # **This holds the entire file in memory**, and a dataset can run to
+    # gigabytes. Reach for it for a small one, whose bytes go straight into a
+    # parser, and use {#download} for anything you have not measured. `build`
+    # asks for one build, as in {#download_url}.
     def download_bytes(id, format, build: nil)
       url = download_url(id, format, build: build)
       bytes = String.new(encoding: Encoding::BINARY)
