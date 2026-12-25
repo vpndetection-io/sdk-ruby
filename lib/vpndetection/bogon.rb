@@ -68,13 +68,8 @@ module VPNDetection
     #
     # @api private
     def address?(text)
-      text.valid_encoding? && text.match?(PLAIN) && !parse(text.sub(LONE_LEADING_GAP, '0:')).nil?
+      text.valid_encoding? && text.match?(PLAIN) && !parse(text).nil?
     end
-
-    # The one spelling IPAddr refuses and the API reads: a `::` standing for the single group before
-    # five others and a dotted tail, as in `::1:2:3:4:5:1.2.3.4`.
-    LONE_LEADING_GAP = /\A::(?=(?:\h{1,4}:){5}\d+\.[\d.]+\z)/
-    private_constant :LONE_LEADING_GAP
 
     # Whether `ip` can be written as UTF-8, which a batch's body holds.
     #
@@ -132,13 +127,18 @@ module VPNDetection
       text.start_with?('[') && text.end_with?(']') ? "#{text[0, at]}]" : text[0, at]
     end
 
+    # The one spelling IPAddr refuses and the API reads: a `::` standing for the single group before
+    # five others and a dotted tail, as in `::1:2:3:4:5:1.2.3.4`.
+    LONE_LEADING_GAP = /\A::(?=(?:\h{1,4}:){5}\d+\.[\d.]+\z)/
+    private_constant :LONE_LEADING_GAP
+
     def parse(ip)
       text = ip.to_s
       # IPAddr accepts a prefix, and "10.0.0.0/8" is not an address. A byte that
       # is no UTF-8 raised a raw ArgumentError out of its parser.
       return nil if !text.valid_encoding? || text.include?('/')
 
-      IPAddr.new(text)
+      IPAddr.new(text.sub(LONE_LEADING_GAP, '0:'))
     rescue IPAddr::Error
       nil
     end

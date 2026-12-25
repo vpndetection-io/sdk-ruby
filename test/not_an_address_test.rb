@@ -99,4 +99,13 @@ class NotAnAddressTest < Minitest::Test
     zoned = "#{BASE_URL}/2606%3A4700%3A4700%3A%3A1111%25eth0"
     assert_includes @calls, zoned, 'a zoned public address, as passed'
   end
+
+  # Read as the address it carries, or each way of writing it is an address of its own to the cache and
+  # to the bound `allow_bots` keeps.
+  def test_the_spelling_ipaddr_refuses_is_the_address_it_carries
+    ['::0:0:0:0:ffff:8.8.8.8', '::00:0:0:0:FFFF:8.8.8.8'].each { |ip| @client.lookup(ip) }
+
+    assert_equal ["#{BASE_URL}/8.8.8.8"] * 2, @calls
+    assert @client.lookup('::0:0:0:0:ffff:10.0.0.1').bogon?
+  end
 end
