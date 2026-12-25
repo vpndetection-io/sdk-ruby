@@ -62,6 +62,7 @@ class QuotaLogTest < Minitest::Test
     assert_equal 1, entries.length
     assert_match(/\bERROR\b/, entries.first)
     assert_includes entries.first, SPENT['expect']['log']['names']
+    assert_includes entries.first, 'each request is let through with no answer attached'
 
     # Within the minute, however many requests are refused, nothing more is logged, and each still reaches the origin.
     @now += SPENT['expect']['log']['atMostPerSeconds'] - 1
@@ -79,6 +80,7 @@ class QuotaLogTest < Minitest::Test
     assert_equal !SPENT['expect']['failClosed']['passes'], lookup.blocked?
     assert_nil lookup.result
     assert_equal 1, @log.string.lines.length
+    assert_includes @log.string, 'each request is refused with no answer attached'
   end
 
   # One limiter for both: a capped answer and a spent quota within a minute of each other log once.

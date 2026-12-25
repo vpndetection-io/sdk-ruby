@@ -366,7 +366,7 @@ module VPNDetection
         return unless log_due?(:quota)
 
         log_error("lookups are failing with #{error.kind}: #{error.message}. Until the organization's " \
-                  'quota resets or its overage cap is raised, each request passes with no answer attached.')
+                  "quota resets or its overage cap is raised, each request is #{outcome} with no answer attached.")
       end
 
       # No word of the error's message, the address or the request: each can hold
