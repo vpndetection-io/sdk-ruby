@@ -19,8 +19,8 @@ class DatabaseTest < Minitest::Test
   # dataset small enough to move in CI.
   DATASET_ID = 'cdn_ip_v1'
   FORMAT = 'csvgz'
-  # Far above the dataset's size, so tripping it means the suite is pointed
-  # somewhere unintended, which is exactly when a transfer must not go ahead.
+  # Above the dataset's size, so tripping it means the suite is pointed somewhere
+  # unintended, which is exactly when a transfer must not go ahead.
   CEILING = 8 * 1024 * 1024
   # A real catalogue ID the max organization holds no license for.
   UNLICENSED_ID = 'hosting_ip_v1'

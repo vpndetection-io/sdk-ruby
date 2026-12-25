@@ -25,6 +25,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 GEM="vpndetection"
+REGISTRY="https://rubygems.org"
 
 function main() {
     local requirement published matching
@@ -72,12 +73,30 @@ function requiredVersion() {
     ' "$GEM"
 }
 
-# Every version RubyGems will serve. This is the index `bundle install` itself
-# resolves against, so the answer is exactly what an install would see, and a gem
-# that has never been published answers with an empty list rather than an error.
+# Every version RubyGems will serve, or nothing for a gem it has never had. The
+# list is read from the index `bundle install` itself resolves against, so it is
+# exactly what an install would see. `gem list` also lists nothing for a host it
+# cannot reach, so the registry's API is asked first: only its 404 means
+# unpublished, and anything else that leaves the list empty fails the run.
 function publishedVersions() {
-    gem list --remote --exact --all "$GEM" 2>/dev/null |
-        sed -n "s/^${GEM} (\(.*\))\$/\1/p" | tr -d ' '
+    local status listed
+
+    status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "${REGISTRY}/api/v1/gems/${GEM}.json")" || true
+    if [ "$status" = "404" ] ; then
+        return 0
+    fi
+    if [ "$status" != "200" ] ; then
+        echo "==> FAILED: ${REGISTRY} answered ${status} when asked about ${GEM}" >&2
+        return 1
+    fi
+
+    listed="$(gem list --remote --clear-sources --source "$REGISTRY" --exact --all "$GEM" |
+        sed -n "s/^${GEM} (\(.*\))\$/\1/p" | tr -d ' ')"
+    if [ -z "$listed" ] ; then
+        echo "==> FAILED: ${REGISTRY} has ${GEM}, and gem list could not read its versions" >&2
+        return 1
+    fi
+    echo "$listed"
 }
 
 # Gem::Requirement is RubyGems' own matcher, so `~> 1.0` excludes a 2.x and a
