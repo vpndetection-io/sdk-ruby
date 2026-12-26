@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.4.0 - 2026-12-26
+
+### Features
+
+- Middleware: say when a crawler's agent was withheld from the lookup ([`990b38e`](https://github.com/vpndetection-io/sdk-ruby/commit/990b38ee4e95dfc9ec5be8d43adcaf4a17e309a8))
+
+### Fixes
+
+- Refuse a lookup answer holding a null inside an object, such as vpn.provider ([`faa17e8`](https://github.com/vpndetection-io/sdk-ruby/commit/faa17e81849e5df14b3515a871796b5e0c10dabf))
+- Middleware: recognize 8 more crawlers ([`2a0be32`](https://github.com/vpndetection-io/sdk-ruby/commit/2a0be32dad7263d13c1fcef6a2e9c26ec6f4ee62))
+
 ## 6.3.0 - 2026-12-25
 
 ### Fixes
