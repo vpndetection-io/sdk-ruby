@@ -90,13 +90,21 @@ function publishedVersions() {
         return 1
     fi
 
-    listed="$(gem list --remote --clear-sources --source "$REGISTRY" --exact --all "$GEM" |
-        sed -n "s/^${GEM} (\(.*\))\$/\1/p" | tr -d ' ')"
+    listed="$(gemVersions)"
+    # A gem with prereleases alone has nothing a plain requirement would install.
+    if [ -z "$listed" ] && [ -n "$(gemVersions --prerelease)" ] ; then
+        return 0
+    fi
     if [ -z "$listed" ] ; then
         echo "==> FAILED: ${REGISTRY} has ${GEM}, and gem list could not read its versions" >&2
         return 1
     fi
     echo "$listed"
+}
+
+function gemVersions() {
+    gem list --remote --clear-sources --source "$REGISTRY" --exact --all "$@" "$GEM" |
+        sed -n "s/^${GEM} (\(.*\))\$/\1/p" | tr -d ' '
 }
 
 # Gem::Requirement is RubyGems' own matcher, so `~> 1.0` excludes a 2.x and a
