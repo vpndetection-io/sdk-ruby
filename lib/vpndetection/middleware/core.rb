@@ -16,10 +16,20 @@ module VPNDetection
   # conformance corpus is asserted once for Ruby rather than once per framework.
   module Middleware
     # What a middleware attached to the request, whether or not it succeeded.
-    Lookup = Struct.new(:blocked, :ip, :result, :error, keyword_init: true) do
+    Lookup = Struct.new(:blocked, :ip, :result, :error, :agent_withheld, keyword_init: true) do
       # Whether the condition matched. Always false when none was configured.
       def blocked?
         blocked == true
+      end
+
+      # Whether `allow_bots` is on, the address is public and the request's
+      # `User-Agent` named a crawler, but the lookup went without it: the address
+      # was past MAX_AGENTS_PER_ADDRESS crawler agents this hour, or the name came
+      # after the MAX_AGENT_BYTES an agent is cut to. Read it before taking an
+      # answer with no `user_agent` for a plan that serves no verdict, since here
+      # none was asked for.
+      def agent_withheld?
+        agent_withheld == true
       end
     end
 
@@ -206,14 +216,17 @@ module VPNDetection
 
         # A bogon is answered locally, so nothing is sent for it.
         claim = @allow_bots && !Bogon.bogon?(ip) ? claim_agent(ip, request) : nil
+        withheld = claim ? claim.agent.nil? : false
+        # A name the cut lost claims nothing, as an agent naming no crawler does.
+        claim = nil if claim&.cut_off
         agent = claim&.agent
         begin
           result = @client.lookup(ip, retries: @retries, **(agent ? { user_agent: agent } : {}))
         rescue VPNDetection::Error => e
           log_failed_lookup(e)
-          return Lookup.new(blocked: @fail_closed, ip: ip, error: e)
+          return Lookup.new(blocked: @fail_closed, ip: ip, error: e, agent_withheld: withheld)
         end
-        decide(ip, result, claim)
+        decide(ip, result, claim).tap { |lookup| lookup.agent_withheld = withheld }
       end
 
       private
@@ -273,18 +286,24 @@ module VPNDetection
 
       # What this request's agent comes to: nil when it names no crawler (or sent
       # none) or `ip` is no address, else a claim whose agent is the one to send,
-      # or nil past the address's bound, which every spelling of the address shares.
+      # or nil past the address's bound, which every spelling of the address shares,
+      # and for one whose name the cut lost.
       def claim_agent(ip, request)
         agent = @user_agent_of.call(request)
         return nil unless agent.is_a?(String) && !agent.empty?
 
-        agent = Middleware.cut_agent(agent)
-        return nil unless Middleware.names_crawler?(agent)
+        whole = agent
+        agent = Middleware.cut_agent(whole)
+        named = Middleware.names_crawler?(agent)
+        # The whole agent is read only where the cut dropped some of it.
+        return nil unless named || (agent.bytesize < whole.bytesize && Middleware.names_crawler?(whole))
 
         # A header the selector reads can name any text, of any length, so only a
         # public address is remembered (a bogon never gets here), as it is sent.
         address = Bogon.carried(ip)
-        Claim.new(@agents.admit(address, agent)) if Bogon.address?(address)
+        return nil unless Bogon.address?(address)
+
+        named ? Claim.new(@agents.admit(address, agent), false) : Claim.new(nil, true)
       end
 
       def decide(ip, result, claim)
@@ -428,8 +447,9 @@ module VPNDetection
     end
 
     # A crawler's agent as one request makes it: `agent` is what the lookup sends,
-    # nil once the address is past its bound.
-    Claim = Struct.new(:agent)
+    # nil once the address is past its bound or, `cut_off`, where the cut lost the
+    # crawler's name.
+    Claim = Struct.new(:agent, :cut_off)
     private_constant :Claim
 
     # The crawler agents each address was looked up with. An address claiming more
