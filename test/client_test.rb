@@ -301,6 +301,12 @@ class ClientTest < Minitest::Test
     'prefix' => '8.8.8.0/24', 'country' => 'US', 'rpki_status' => 'valid'
   }.freeze
 
+  WHOLE_LOCATION = {
+    'continent' => 'NA', 'continent_name' => 'North America', 'country' => 'US', 'country_name' => 'United States',
+    'timezone' => '', 'currency_code' => '', 'currency_name' => '', 'currency_symbol' => '', 'flag_emoji' => '',
+    'flag_unicode' => ''
+  }.freeze
+
   WRONG_TYPED = {
     'a flag of "yes"' => { 'is_hosting' => 'yes' },
     'a flag of 1' => { 'is_tor' => 1 },
@@ -325,6 +331,13 @@ class ClientTest < Minitest::Test
     # Not required since 2026.11.26, but served it is a string, and never null.
     'an AS type of 1' => { 'asn' => WHOLE_ASN.merge('type' => 1) },
     'an AS with a null type' => { 'asn' => WHOLE_ASN.merge('type' => nil) },
+    # Nor inside any other object a lookup answers: a plan leaves a member out.
+    'a null provider' => { 'vpn' => { 'provider' => nil } },
+    'a null confidence' => { 'hosting' => { 'provider' => 'p', 'confidence' => nil } },
+    'a location of a null city alone' => { 'location' => { 'city' => nil } },
+    'a location with a null city' => { 'location' => WHOLE_LOCATION.merge('city' => nil) },
+    'a company with a null type' => { 'company' => { 'name' => 'n', 'domain' => 'd', 'type' => nil } },
+    'an abuse contact with a null phone' => { 'abuse' => { 'email' => 'e', 'phone' => nil } },
   }.freeze
 
   # The answer the AS cases above are cut from is read, so their refusal is
@@ -396,7 +409,8 @@ class ClientTest < Minitest::Test
   # allow, came back from a lookup and my_ip as the answer, after one request:
   # `"is_hosting": "yes"` as "yes", a detail of `"x"` as "x". The entitlement
   # did the same with `"requests": "1"`, read as 1, and `[null]` CIDRs, read as
-  # `[""]`. A null in a member the spec does not require still reads as absent.
+  # `[""]`. In an entitlement or a database answer, a null in a member the spec
+  # does not require still reads as absent.
   def test_a_member_of_the_wrong_type_is_a_retried_server_error
     client = VPNDetection::Client.new(cache: false, retries: 1)
     answers = WRONG_TYPED.to_h do |name, member|
@@ -457,7 +471,8 @@ class ClientTest < Minitest::Test
 
   # Transport::REQUIRED is the spec's `required` for every model a lookup, a
   # batch, the entitlement or a database call reads, and the null check stands
-  # on no list entry or map value being nullable there.
+  # on no list entry or map value being nullable there. NEVER_NULL names every
+  # object a lookup answers, or a re-pin's new one would take a null as absent.
   def test_the_required_members_are_the_specs
     spec = YAML.safe_load_file(File.expand_path('../spec/openapi.yaml', __dir__))
     inline = ->(path) { spec.dig('paths', path, 'get', 'responses', '200', 'content', 'application/json', 'schema') }
@@ -475,7 +490,9 @@ class ClientTest < Minitest::Test
       read << name
       model.openapi_types.each_value { |member| walk.call(member) }
     end
-    %w[LookupResponse BatchLookupError Entitlement DatabaseList DatabaseMetadata DatabaseChecksumsResponse
+    walk.call('LookupResponse')
+    assert_equal read.sort, VPNDetection::Transport::NEVER_NULL.keys.sort
+    %w[BatchLookupError Entitlement DatabaseList DatabaseMetadata DatabaseChecksumsResponse
        DownloadList].each { |root| walk.call(root) }
 
     assert_equal read.sort, VPNDetection::Transport::REQUIRED.keys.sort

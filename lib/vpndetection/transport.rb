@@ -407,12 +407,13 @@ module VPNDetection
     }.freeze
 
     # Optional members refused as null: a plan leaves a member out and never sends it null, so a
-    # null is no answer, and `included?` would say the plan has it. That is every member of a
-    # lookup beside `ip`, and `asn.type`.
-    NEVER_NULL = {
-      'Asn' => %i[type],
-      'LookupResponse' => (LookupResponse.openapi_types.keys - REQUIRED.fetch('LookupResponse')).freeze,
-    }.freeze
+    # null is no answer, and `included?` would say the plan has it. That is every member a lookup
+    # does not require, at any depth.
+    NEVER_NULL = %w[
+      LookupResponse VpnDetail ClassDetail BotDetail ProxyDetail IspproxyDetail PubproxyDetail
+      CarrierDetail SatelliteDetail SshDetail SmtpDetail WebDetail DnsResolverDetail BitTorrentDetail
+      Location Asn Company AbuseContact UserAgentVerdict
+    ].to_h { |name| [name, (VPNDetection.const_get(name).openapi_types.keys - REQUIRED.fetch(name)).freeze] }.freeze
 
     # RFC 3339's full-date, the spec's `date`, and its date-time, the spec's
     # `date-time`, its `T` and `Z` in either case, as RFC 3339 allows: through
