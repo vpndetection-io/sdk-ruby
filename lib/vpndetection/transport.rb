@@ -78,6 +78,17 @@ module VPNDetection
       key.empty? ? nil : key
     end
 
+    # `base_url` parsed. The parser's error quotes the URL and a logger prints it,
+    # so a URL that may hold a login is refused without it, and without that error
+    # as its cause.
+    def self.parsed_base_url(base_url)
+      URI.parse(base_url)
+    rescue URI::InvalidURIError
+      raise unless base_url.to_s.match?(/@|%40/)
+
+      raise URI::InvalidURIError, 'base_url is not a URL', cause: nil
+    end
+
     # The generated Configuration applies EVERY security scheme the spec lists,
     # so a client with no key in code would send `Authorization: Bearer ` and an
     # empty `apikey` query parameter: credentials nobody gave, though the API
@@ -90,7 +101,7 @@ module VPNDetection
 
       def initialize(api_key: nil, base_url: DEFAULT_BASE_URL, timeout: DEFAULT_TIMEOUT)
         super()
-        uri = URI.parse(base_url)
+        uri = Transport.parsed_base_url(base_url)
         self.scheme = uri.scheme
         self.host = uri.port == uri.default_port ? uri.host : "#{uri.host}:#{uri.port}"
         self.base_path = uri.path
