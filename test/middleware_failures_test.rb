@@ -100,7 +100,9 @@ class MiddlewareFailuresTest < Minitest::Test
     assert_empty unsaid, why
     fate = closed ? 'refused' : 'let through'
     expected =
-      if log['level'] == 'error'
+      if c['status'] == 404
+        not_found_line(fate)
+      elsif log['level'] == 'error'
         "a lookup raised #{log['names']}: the API refused this API key, so requests are not being checked. " \
           "This one was #{fate}, with nothing attached. Set an api_key that works (logged at most once a minute)."
       else
@@ -109,6 +111,50 @@ class MiddlewareFailuresTest < Minitest::Test
       end
     assert_equal expected, said.last, why
     refute_includes said.last, c['body'].values.first.to_s, why
+  end
+
+  def not_found_line(fate)
+    'a lookup raised bad_request with status 404, which the API never answers an address with: check base_url, ' \
+      "since requests are not being checked. This one was #{fate}, with nothing attached (logged at most once " \
+      'a minute).'
+  end
+
+  # A base URL that names no lookup API: every lookup is a 404, so nobody is checked. No other
+  # `bad_request` is said.
+  def test_a_404_says_to_check_the_base_url_once_a_minute_and_no_other_bad_request_is_said
+    now = 1000.0
+    subject = core(client: VPNDetection::Client.new(cache: false, retries: 0))
+    on_clock(subject, -> { now })
+    stub_lookups(PUBLIC_IP => { status: 404, body: { 'error' => 'no route here' } })
+
+    3.times { assert_nil subject.evaluate(request).result }
+    now += 61
+    subject.evaluate(request)
+
+    assert_equal [not_found_line('let through')] * 2, @errors
+    assert_empty @warnings
+
+    @errors.clear
+    [400, 402, 405, 414].each do |status|
+      now += 61
+      Typhoeus::Expectation.clear
+      stub_lookups(PUBLIC_IP => { status: status, body: { 'error' => 'no' } })
+      subject.evaluate(request)
+    end
+    assert_empty @errors + @warnings
+  end
+
+  # The zone goes out in the path, so a visitor writing one can draw a gateway's 404.
+  def test_a_404_for_a_zoned_address_says_nothing
+    zoned = '2606:4700:4700::1111%..'
+    subject = core(client: VPNDetection::Client.new(cache: false, retries: 0))
+    calls = stub_lookups(zoned => { status: 404, body: { 'error' => 'no route here' } })
+
+    lookup = subject.evaluate(Req.new(zoned, nil))
+
+    assert_equal 404, lookup.error.status
+    assert_equal 1, calls.length
+    assert_empty @errors + @warnings
   end
 
   # A spent quota keeps its line and its clock; a refused key and a passing

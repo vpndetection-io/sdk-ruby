@@ -90,7 +90,8 @@ module VPNDetection
     class Core
       # Failed lookups that say something: a key the API refuses, and a failure
       # that passes by itself. A `bad_request` says nothing, since a visitor can
-      # cause one.
+      # cause one, unless it is a 404: the API answers no address with one, so the
+      # base URL names no lookup API.
       REFUSED_KEY = %i[unauthorized forbidden].freeze
       PASSING = %i[network server_error rate_limited].freeze
       NO_KEY = 'no API key is set, so a block_condition may never match. Set api_key to a key from ' \
@@ -123,8 +124,8 @@ module VPNDetection
       #   whose plan does not answer it, so nothing is let through there, and that
       #   is warned of once under `on_missing_field`.
       # @option options [#error] :logger where a spent quota and a refused key are
-      #   logged, at error level (see {#evaluate}); a Logger on standard error
-      #   where none is given.
+      #   logged, at error level (see {#evaluate}), as is a wrong `base_url`; a
+      #   Logger on standard error where none is given.
       # @option options [#call] :on_warn receives the middleware's warnings, and
       #   at most once a minute the line saying a lookup failed with `network`,
       #   `server_error` or `rate_limited`. Written to standard error when none
@@ -188,7 +189,9 @@ module VPNDetection
       # carries `cap_reached` alike. A refused key (`unauthorized`, `forbidden`)
       # is logged at error level too, and `network`, `server_error` and
       # `rate_limited` are warned of, each at most once a minute on a clock of
-      # its own. A `bad_request` is logged nowhere.
+      # its own. A `bad_request` is logged nowhere, but for a 404: the API answers
+      # no address with one, so the base URL is wrong and no request is being
+      # checked. That is logged at error level, on the refused key's clock.
       def evaluate(request)
         return nil if @skip&.call(request)
 
@@ -223,7 +226,7 @@ module VPNDetection
         begin
           result = @client.lookup(ip, retries: @retries, **(agent ? { user_agent: agent } : {}))
         rescue VPNDetection::Error => e
-          log_failed_lookup(e)
+          log_failed_lookup(e, ip)
           return Lookup.new(blocked: @fail_closed, ip: ip, error: e, agent_withheld: withheld)
         end
         decide(ip, result, claim).tap { |lookup| lookup.agent_withheld = withheld }
@@ -361,9 +364,12 @@ module VPNDetection
 
       # A failed lookup lets the request through, so each kind the site can act
       # on, or should know of, is said, never once per request.
-      def log_failed_lookup(error)
+      def log_failed_lookup(error, ip)
         case error.kind
         when :quota_exceeded then log_quota_exceeded(error)
+        # A zone is sent in the path and a visitor can write it, so a gateway's 404
+        # for one says nothing about the base URL.
+        when :bad_request then log_not_found if error.status == 404 && !Bogon.carried(ip).include?('%')
         when *REFUSED_KEY then log_refused_key(error.kind)
         when *PASSING then log_passing_failure(error.kind)
         end
@@ -396,6 +402,16 @@ module VPNDetection
         log_error("a lookup raised #{kind}: the API refused this API key, so requests are not being checked. " \
                   "This one was #{outcome}, with nothing attached. Set an api_key that works (logged at most " \
                   'once a minute).')
+      end
+
+      # The API answers no address with a 404, so every lookup is failing. Neither
+      # the URL nor any word of the answer is said.
+      def log_not_found
+        return unless log_due?(:refused_key)
+
+        log_error('a lookup raised bad_request with status 404, which the API never answers an address with: ' \
+                  "check base_url, since requests are not being checked. This one was #{outcome}, with nothing " \
+                  'attached (logged at most once a minute).')
       end
 
       # Past any warn-once: it is worth a line a minute for as long as it lasts.
