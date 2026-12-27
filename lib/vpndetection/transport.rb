@@ -361,8 +361,8 @@ module VPNDetection
     private_class_method :transport_failure?, :parse_object, :oauth_refusal
 
     # The members the spec requires of each answer a lookup, a batch, the
-    # entitlement or a database call reads. One that is not nullable must be
-    # there and not null. Every lookup carries `ip`, and a detail's members are as
+    # entitlement or a database call reads. Each must be there, and not null
+    # unless the spec makes it nullable. Every lookup carries `ip`, and a detail's members are as
     # optional as the plan makes them.
     # test/client_test.rb holds this to spec/openapi.yaml.
     REQUIRED = {
@@ -470,16 +470,19 @@ module VPNDetection
       raise TypeError, "#{where} is not a #{type}"
     end
 
-    # A member absent or null reads as absent, unless the spec requires it and
-    # does not make it nullable, or {NEVER_NULL} lists it and the answer carries it null.
+    # A member absent or null reads as absent, unless the spec requires it, or
+    # {NEVER_NULL} lists it and the answer carries it null. One the spec makes
+    # nullable may be null and, where it is required, not missing: null says a key
+    # never expires or has no cap, and a member left out read as the same.
     def self.check_member!(model, attr, member, value, where)
       key = model.attribute_map[attr].to_s
       return check_type!(value[key], member.to_s, "#{where}.#{key}") unless value[key].nil?
 
+      return true if value.key?(key) && model.openapi_nullable.include?(attr)
+
       name = model.name.split('::').last
       null_refused = value.key?(key) && NEVER_NULL.fetch(name, []).include?(attr)
       return true unless REQUIRED.fetch(name).include?(attr) || null_refused
-      return true if model.openapi_nullable.include?(attr)
 
       raise TypeError, "#{where}.#{key} is #{value.key?(key) ? 'null' : 'missing'}"
     end
