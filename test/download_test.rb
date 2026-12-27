@@ -13,6 +13,30 @@ require 'tmpdir'
 require_relative 'test_helper'
 
 class DownloadTest < Minitest::Test
+  # A signed link must not come out of an error: not its message, nor its cause's, which a logger prints too.
+  def test_an_answer_that_is_no_redirect_leaves_the_link_out_of_the_error_and_its_cause
+    link = 'https://storage.example/db?X-Signature=s3cretsig'
+    answers = [301, 303, 307, 308, 403, 500].map { |status| [status, "Location: #{link}\r\n"] }
+    answers << [302, "Location: #{link}\r\nLocation: \r\n"]
+    answers.each do |status, headers|
+      server = TCPServer.new('127.0.0.1', 0)
+      serving = Thread.new do
+        connection = server.accept
+        nil while (line = connection.gets) && line != "\r\n"
+        connection.print("HTTP/1.1 #{status} X\r\n#{headers}Content-Length: 0\r\nConnection: close\r\n\r\n")
+        connection.close
+      end
+      client = VPNDetection::Client.new(api_key: 'k', base_url: "http://127.0.0.1:#{server.addr[1]}", retries: 0)
+
+      error = assert_raises(VPNDetection::Error, status.to_s) { client.database.download_url('a', 'mmdb') }
+
+      serving.join
+      server.close
+      refute_includes error.full_message(highlight: false), 's3cretsig', status.to_s
+      assert_nil error.cause, status.to_s
+    end
+  end
+
   include TestHelper
 
   API_KEY = 'test-key-6f2a'

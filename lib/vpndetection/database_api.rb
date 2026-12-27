@@ -185,17 +185,18 @@ module VPNDetection
 
     # The 302 is this operation's SUCCESS case, but the generated client treats
     # every non-2xx as a failure, so it arrives as an ApiError carrying the
-    # Location header.
+    # Location header. No error from here has a cause: an ApiError's message holds
+    # the answer's headers, and so the signed link, which a logger would print.
     def redirect_location(id, format, build, timeout)
       _, status, = @api.download_database_with_http_info(id, format, build: build, timeout: timeout)
       raise Error.new(:server_error, 'expected a redirect to object storage', status: status)
     rescue ApiError => e
-      raise unless e.code == 302
+      raise error_for(e), cause: nil unless e.code == 302
 
       location = e.response_headers && e.response_headers['Location']
       location = location.last if location.is_a?(Array)
       if location.to_s.strip.empty?
-        raise Error.new(:server_error, 'the redirect carried no Location header', status: 302)
+        raise Error.new(:server_error, 'the redirect carried no Location header', status: 302), cause: nil
       end
 
       location
