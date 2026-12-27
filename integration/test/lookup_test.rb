@@ -74,7 +74,7 @@ class LookupTest < Minitest::Test
     raw = fixture[:raw]
     result = fixture[:result]
 
-    assert_equal false, raw['cap_reached'], 'an answer to a key says cap_reached is false'
+    refute raw['cap_reached'], 'an answer is never a capped one'
     assert_includes [true, false], raw['is_vpn']
     assert result.included?(:is_vpn)
     %w[is_hosting company abuse].each do |paid|
@@ -113,7 +113,7 @@ class LookupTest < Minitest::Test
       assert_equal :quota_exceeded, answer.kind, "a free-plan key's batch of one failed: #{answer.message}"
       skip "the free key's quota is spent, so it has no answer until the quota resets"
     end
-    assert_equal false, answer.cap_reached, 'an answer to a key says cap_reached is false'
+    refute answer.cap_reached, 'an answer is never a capped one'
     assert answer.included?(:is_vpn), 'is_vpn is on every answer'
   end
 
