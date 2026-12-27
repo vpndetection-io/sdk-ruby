@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.4.1 - 2026-12-27
+
+### Fixes
+
+- Middleware: log an error when a lookup answers 404, a wrong base URL ([`488020a`](https://github.com/vpndetection-io/sdk-ruby/commit/488020a46ac52018af1fa41c6b1c04cbf9f0b7ed))
+- Refuse an answer missing a field that may be null, such as a key's expires ([`6d8f916`](https://github.com/vpndetection-io/sdk-ruby/commit/6d8f916a2703dc6806d43f22504bb3bf3fe0ed63))
+- Keep a signed download link out of a database error's cause ([`9706a4f`](https://github.com/vpndetection-io/sdk-ruby/commit/9706a4f5161d8a615a141716db0e0e259d4722bd))
+- Leave a base URL holding a login out of the error that refuses it ([`d907f37`](https://github.com/vpndetection-io/sdk-ruby/commit/d907f3718e78e658d0723fd0bb6a31bc4f179733))
+- Batch: keep the text of an agent tagged US-ASCII or UTF-7 ([`baea9f7`](https://github.com/vpndetection-io/sdk-ruby/commit/baea9f7199d186610dd35a620e22d9960ab0dd03))
+- Middleware: recognize 4 more crawlers ([`5155c96`](https://github.com/vpndetection-io/sdk-ruby/commit/5155c96354cdb03239e7875c5e1eaf8e45e8d3e5))
+
 ## 6.4.0 - 2026-12-26
 
 ### Features
