@@ -46,12 +46,18 @@ module VPNDetection
     end
 
     # `text` as the UTF-8 a JSON body holds, each byte that is none of it
-    # replaced. A string that names another encoding is converted from it; a
-    # binary one, which Rack hands over, is read as UTF-8.
+    # replaced. A string that names another encoding is converted from it. A
+    # binary one, which Rack hands over, is read as UTF-8, and so is one tagged
+    # US-ASCII, as a process under `LANG=C` reads a file, or one Ruby has no
+    # converter for, UTF-7 say.
     def self.utf8(text)
       text = text.to_s
-      unless [Encoding::UTF_8, Encoding::BINARY].include?(text.encoding)
-        return text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      unless [Encoding::UTF_8, Encoding::BINARY, Encoding::US_ASCII].include?(text.encoding)
+        begin
+          return text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+        rescue Encoding::ConverterNotFoundError
+          # Read as UTF-8 below.
+        end
       end
 
       text = text.dup.force_encoding(Encoding::UTF_8)

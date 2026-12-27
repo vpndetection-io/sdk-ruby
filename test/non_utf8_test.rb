@@ -58,6 +58,18 @@ class NonUtf8Test < Minitest::Test
     end
   end
 
+  # A string tagged US-ASCII or UTF-7 holding UTF-8 text keeps it, and never fails the batch.
+  def test_a_batch_reads_an_agent_it_cannot_convert_as_utf8
+    %w[US-ASCII UTF-7].each do |encoding|
+      Typhoeus::Expectation.clear
+      bodies = batch_origin
+      agent = "Googlebot \u00E9".b.force_encoding(encoding)
+      VPNDetection::Client.new(cache: false, retries: 0).lookup_batch([PUBLIC_IP], user_agents: { PUBLIC_IP => agent })
+
+      assert_equal({ PUBLIC_IP => "Googlebot \u00E9" }, bodies.first['user_agents'], encoding)
+    end
+  end
+
   def test_an_address_that_is_no_utf8_is_its_own_bad_request
     [BROKEN, BROKEN.b, BROKEN_ZONE].each do |ip|
       Typhoeus::Expectation.clear
