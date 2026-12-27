@@ -84,7 +84,10 @@ module VPNDetection
     def self.parsed_base_url(base_url)
       URI.parse(base_url)
     rescue URI::InvalidURIError
-      raise unless base_url.to_s.match?(/@|%40/)
+      # Read as bytes, without the NULs of a UTF-16 one: a match on a string with a
+      # byte that is no UTF-8, or on a UTF-16 one, raises an error of its own, whose
+      # cause is the parser's.
+      raise unless base_url.to_s.b.delete("\0").match?(/@|%40/n)
 
       raise URI::InvalidURIError, 'base_url is not a URL', cause: nil
     end
