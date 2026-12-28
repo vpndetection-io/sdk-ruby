@@ -10,7 +10,7 @@ module VPNDetection
   DEFAULT_RETRIES = 2
   DEFAULT_TIMEOUT = 30
   # The most addresses POST /batch takes in one call; a larger batch is sent in
-  # chunks of this size.
+  # chunks of at most this size, and of at most 3 MB of body.
   BATCH_MAX = 1000
 
   # A client for the VPNDetection API.
@@ -36,7 +36,8 @@ module VPNDetection
     # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds, from
     #   0.001 and finite; an answer marked cap_reached stays a minute at most,
     #   and raises on every hit.
-    # @param concurrency [Integer] batch requests - chunks of up to 1000 addresses - in flight during a batch, from 1.
+    # @param concurrency [Integer] batch requests - chunks of up to 1000 addresses
+    #   and 3 MB - in flight during a batch, from 1.
     # @param retries [Integer] extra attempts for a transient failure, from 0. Each
     #   waits the server's `Retry-After` when it sent one of at most about 24.8
     #   days, and otherwise a backoff of 250 ms that doubles per retry.
@@ -204,8 +205,8 @@ module VPNDetection
     # Classify many addresses in as few requests as possible.
     #
     # Bogons are answered locally and cached answers are reused; everything else
-    # goes to the batch endpoint in chunks of up to 1000 addresses, with at most
-    # `concurrency` chunks in flight. Keyed by address rather than positional, so
+    # goes to the batch endpoint in chunks of up to 1000 addresses and 3 MB, with
+    # at most `concurrency` chunks in flight. Keyed by address rather than positional, so
     # duplicates in the input collapse to a single entry and the caller never has
     # to line two lists up. An address that fails carries its error as its value,
     # so one bad entry cannot lose the rest of the answers: the API reports a
@@ -278,7 +279,7 @@ module VPNDetection
       end
       begin
         unless boarded.empty?
-          chunks = boarded.keys.each_slice(BATCH_MAX).to_a
+          chunks = Transport.batch_chunks(boarded.keys, agents)
           run_batch(chunks, agents, answers, limit, retries || @retries, timeout, boarded)
         end
       ensure
@@ -400,8 +401,7 @@ module VPNDetection
     # One hydra per call, sized for THIS call. Reusing an instance-level hydra
     # would silently cap a per-call concurrency at the client's setting, and
     # would not be safe to drive from two threads either. Each request is one
-    # chunk of up to 1000 addresses, carrying the agents of that chunk's
-    # addresses alone.
+    # chunk, carrying the agents of that chunk's addresses alone.
     def run_batch(chunks, agents, answers, concurrency, retries, timeout, boarded)
       ForkedProcessError.guard { run_hydra(chunks, agents, answers, concurrency, retries, timeout, boarded) }
     rescue ForkedProcessError => e

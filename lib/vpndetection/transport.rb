@@ -33,6 +33,12 @@ module VPNDetection
     # libcurl as 2147484 and failed every call with a raw Ethon::Errors::SetOption.
     LONGEST_TIMEOUT = 2_147_483
 
+    # The longest body POST /batch reads: a longer one is refused whole, with a 413.
+    BATCH_MAX_BYTES = 3 * 1024 * 1024
+    # A batch's body before any entry is in it.
+    BATCH_ENVELOPE = '{"ips":[],"user_agents":{}}'
+    private_constant :BATCH_MAX_BYTES, :BATCH_ENVELOPE
+
     # `timeout`, once it is a bound curl can hold: seconds, 0 for none. Refused
     # where it is set, because nothing downstream refuses it: a negative ran with
     # no bound, and NaN, Infinity, a number past curl's ceiling or a string failed
@@ -263,16 +269,56 @@ module VPNDetection
       build_request(
         :POST, BATCH_PATH,
         header_params: { 'Accept' => 'application/json', 'Content-Type' => 'application/json' },
-        body: body,
+        # Written here, as batch_chunks measures it: ActiveSupport's `to_json` escapes more.
+        body: JSON.generate(body),
         auth_names: %w[bearerAuth apiKeyHeader apiKeyQuery],
         timeout: timeout,
       )
     end
 
+    # The addresses of each request a batch is sent in: at most BATCH_MAX of them and a body the API
+    # reads, so an over-long line never fails the others. One too long on its own is sent alone, and the
+    # API's 413 is its error. Measured entry by entry, since a whole batch of long lines is enormous.
+    def self.batch_chunks(ips, agents)
+      chunks = []
+      chunk = []
+      bytes = BATCH_ENVELOPE.bytesize
+      ips.each do |ip|
+        # Its text and a comma in `ips`, and the text again beside its agent in `user_agents`.
+        text = json_bytes(ip)
+        entry = text + 1
+        entry += text + json_bytes(agents[ip]) + 2 if agents.key?(ip)
+        if chunk.length == BATCH_MAX || (!chunk.empty? && bytes + entry > BATCH_MAX_BYTES)
+          chunks << chunk
+          chunk = []
+          bytes = BATCH_ENVELOPE.bytesize
+        end
+        chunk << ip
+        bytes += entry
+      end
+      chunks << chunk unless chunk.empty?
+      chunks
+    end
+
+    # The bytes a string takes in a body, escaping counted. One longer than any body is not serialized.
+    def self.json_bytes(value)
+      text = utf8(value)
+      text.bytesize > BATCH_MAX_BYTES ? text.bytesize : JSON.generate(text).bytesize
+    end
+    private_class_method :json_bytes
+
+    # `value` as text a request can carry: a UTF-16 one is sent as its UTF-8
+    # text, and raised Encoding::CompatibilityError as it was.
+    def self.sendable(value)
+      text = value.to_s
+      text.encoding.ascii_compatible? ? text : utf8(text)
+    end
+
     # The agent a call sends: nil for none, which an empty one is, as the API
     # reads `user_agent=`. Anything but a String or nil is refused, since its
-    # text would be sent as the agent. One past the spec's 1024 characters is
-    # sent as it is: the API cuts it there and answers.
+    # text would be sent as the agent. It is sent as UTF-8, whatever it was
+    # tagged. One past the spec's 1024 characters is sent whole: the API cuts it
+    # there and answers.
     def self.checked_user_agent(user_agent)
       return nil if user_agent.nil?
       raise ArgumentError, "user_agent must be a String, not #{user_agent.inspect}" unless user_agent.is_a?(String)
@@ -493,7 +539,7 @@ module VPNDetection
     # A member absent or null reads as absent, unless the spec requires it, or
     # {NEVER_NULL} lists it and the answer carries it null. One the spec makes
     # nullable may be null and, where it is required, not missing: null says a key
-    # never expires or has no cap, and a member left out read as the same.
+    # never expires or has no limit, and a member left out read as the same.
     def self.check_member!(model, attr, member, value, where)
       key = model.attribute_map[attr].to_s
       return check_type!(value[key], member.to_s, "#{where}.#{key}") unless value[key].nil?
