@@ -180,7 +180,12 @@ module VPNDetection
       # hand, which is where a transfer that died mid-flight fails rather than
       # leaving a short file that reads as a whole dataset. The declared-length
       # check the other bindings hand-roll is curl's job here.
-      raise Error.from_transport(response) if status.zero?
+      #
+      # A redirect curl could not follow (nothing listening, no such host, a loop)
+      # keeps its 3xx as the status. :write_error is our own abort of a body, on a
+      # 3xx with nothing to follow, which is storage's answer.
+      unfollowed = status.between?(300, 399) && !%i[ok write_error].include?(response.return_code)
+      raise Error.from_transport(response) if status.zero? || unfollowed
 
       unless status == 200
         raise Error.from_status(status, response.headers, nil,
