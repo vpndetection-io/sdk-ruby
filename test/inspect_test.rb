@@ -33,4 +33,16 @@ class InspectTest < Minitest::Test
     end
     assert_equal 's3cret_access', tokens.to_hash[:access_token], 'storing it still carries every member'
   end
+
+  def test_a_device_authorization_prints_no_device_code
+    device = VPNDetection::DeviceAuthorization.new(device_code: 's3cret_device', user_code: 'WXYZ-1234',
+                                                   verification_uri: 'https://example.test/device',
+                                                   expires_in: 600, interval: 5)
+
+    [device.inspect, device.to_s, device.pretty_inspect].each do |printed|
+      refute_includes printed, 's3cret'
+      assert_includes printed, 'user_code="WXYZ-1234"'
+    end
+    assert_equal 's3cret_device', device.to_hash[:device_code]
+  end
 end
