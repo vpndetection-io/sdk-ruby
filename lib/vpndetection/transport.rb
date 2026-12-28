@@ -111,6 +111,10 @@ module VPNDetection
       def initialize(api_key: nil, base_url: DEFAULT_BASE_URL, timeout: DEFAULT_TIMEOUT)
         super()
         uri = Transport.parsed_base_url(base_url)
+        # Without the URL, which may hold a login.
+        unless uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
+          raise ArgumentError, 'base_url must be an http or https URL, such as https://api.vpndetection.io'
+        end
         self.scheme = uri.scheme
         self.host = uri.port == uri.default_port ? uri.host : "#{uri.host}:#{uri.port}"
         self.base_path = uri.path
