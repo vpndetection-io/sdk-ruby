@@ -13,6 +13,8 @@ module VPNDetection
     # including the IPv6 equivalents and the 6to4 and Teredo ranges that wrap
     # them. An IPv6 address is judged without its zone (`fe80::1%eth0`).
     def bogon?(ip)
+      return false unless readable?(ip.to_s)
+
       addr = parse(unzoned(ip.to_s))
       return false if addr.nil?
 
@@ -45,7 +47,7 @@ module VPNDetection
     #
     # @api private
     def carried(ip)
-      return ip unless ip.to_s.valid_encoding?
+      return ip unless readable?(ip.to_s)
       return ip if ip.to_s.include?('%') && bogon?(ip)
 
       text = unmapped(ip)
@@ -68,14 +70,22 @@ module VPNDetection
     #
     # @api private
     def address?(text)
-      text.valid_encoding? && text.match?(PLAIN) && !parse(text).nil?
+      readable?(text) && text.match?(PLAIN) && !parse(text).nil?
     end
 
     # Whether `ip` can be written as UTF-8, which a batch's body holds.
     #
     # @api private
     def utf8?(ip)
-      ip.to_s.dup.force_encoding(Encoding::UTF_8).valid_encoding?
+      ip.to_s.encoding.ascii_compatible? && ip.to_s.dup.force_encoding(Encoding::UTF_8).valid_encoding?
+    end
+
+    # Whether `text` can be searched at all: a UTF-16 one raises
+    # Encoding::CompatibilityError from every test against ASCII.
+    #
+    # @api private
+    def readable?(text)
+      text.valid_encoding? && text.encoding.ascii_compatible?
     end
 
     # The location members a bogon answers 0 rather than an empty string, as the

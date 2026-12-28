@@ -531,7 +531,8 @@ module VPNDetection
       def xff(depth = 0)
         lambda do |request|
           seen = @view.call(request)
-          chain = (seen.header.call('X-Forwarded-For') || '').split(',').map(&:strip).reject(&:empty?)
+          # As UTF-8, each byte that is none of it replaced: `split` raises for one.
+          chain = Transport.utf8(seen.header.call('X-Forwarded-For')).split(',').map(&:strip).reject(&:empty?)
           next seen.framework_ip.call if chain.empty?
           next chain.first if depth <= 0 || depth > chain.length
 
@@ -545,7 +546,7 @@ module VPNDetection
       def header(name)
         lambda do |request|
           seen = @view.call(request)
-          value = (seen.header.call(name) || '').strip
+          value = Transport.utf8(seen.header.call(name)).strip
           value.empty? ? seen.framework_ip.call : value
         end
       end

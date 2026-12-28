@@ -44,6 +44,7 @@ module VPNDetection
     #
     # @param timeout [Numeric, nil] seconds this attempt may take, for THIS call only.
     def metadata(id, timeout: nil)
+      id = sendable(id, 'the dataset ID')
       call { @api.database_metadata(id, timeout: timeout) }
     end
 
@@ -55,6 +56,8 @@ module VPNDetection
     #
     # @param timeout [Numeric, nil] seconds this attempt may take, for THIS call only.
     def checksums(id, format, timeout: nil)
+      id = sendable(id, 'the dataset ID')
+      format = sendable(format, 'the format')
       check_format!(format)
       call { @api.database_checksum(id, format, timeout: timeout).checksums }
     end
@@ -81,7 +84,10 @@ module VPNDetection
     #   only. It bounds the request that MINTS the link, which is an ordinary
     #   JSON call, and says nothing about the transfer you then run with it.
     def download_url(id, format, build: nil, timeout: nil)
+      id = sendable(id, 'the dataset ID')
+      format = sendable(format, 'the format')
       check_format!(format)
+      build = sendable(build, 'the build')
       call { redirect_location(id, format, build, timeout) }
     end
 
@@ -131,6 +137,16 @@ module VPNDetection
 
       raise ArgumentError,
             "invalid value for \"format\", must be one of #{DatabaseFormat.all_vars}"
+    end
+
+    # A String as text a request can carry, and anything else as given. The
+    # generated client's pattern test raised Encoding::CompatibilityError for a
+    # UTF-16 one, and ArgumentError for a byte that is no text.
+    def sendable(value, name)
+      return value unless value.is_a?(String)
+      raise Error.new(:bad_request, "#{name} is not valid text") unless value.valid_encoding?
+
+      Transport.sendable(value)
     end
 
     # The transfer of a presigned link, retried only while nothing has reached the

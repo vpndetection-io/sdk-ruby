@@ -323,7 +323,7 @@ module VPNDetection
       return nil if user_agent.nil?
       raise ArgumentError, "user_agent must be a String, not #{user_agent.inspect}" unless user_agent.is_a?(String)
 
-      user_agent.empty? ? nil : user_agent
+      user_agent.empty? ? nil : utf8(user_agent)
     end
 
     def self.entitlement_result(response)
