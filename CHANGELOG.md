@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.5.0 - 2026-12-28
+
+### Features
+
+- Spec 2026.12.28: resproxy and mobproxy say how the address matched ([`d402cbe`](https://github.com/vpndetection-io/sdk-ruby/commit/d402cbe8cb8366d8b05e5c1753d9bba0e228d302))
+
+### Fixes
+
+- Keep the device code out of a printed DeviceAuthorization ([`13fd587`](https://github.com/vpndetection-io/sdk-ruby/commit/13fd587f9933adcc782332311432dbfdac8ac595))
+- Keep the tokens and the API key out of a printed TokenResponse ([`b59b420`](https://github.com/vpndetection-io/sdk-ruby/commit/b59b42057bcc02de56488bdbbde52aab50c9f60d))
+- Refuse a base URL that is no http(s) URL with an ArgumentError ([`a2088ca`](https://github.com/vpndetection-io/sdk-ruby/commit/a2088cae267a7ef21a61fbe7404087d7abab45b1))
+- Take UTF-16 and other wide text without raising an encoding error ([`2845ca2`](https://github.com/vpndetection-io/sdk-ruby/commit/2845ca2d7c7a6d15a1001353e9d6c36af21627df))
+- Raise network, not server_error, for a download redirect that leads nowhere ([`dd60fd5`](https://github.com/vpndetection-io/sdk-ruby/commit/dd60fd50bd0ff97b0281741844cf7d1ba068cf3f))
+- Refuse a download redirect that is no whole http(s) URL ([`396fc1a`](https://github.com/vpndetection-io/sdk-ruby/commit/396fc1a2aa1e5685de972a4c0c5aae5e558e629b))
+- Keep over-long batch lines from failing the addresses sent with them ([`809bd89`](https://github.com/vpndetection-io/sdk-ruby/commit/809bd89182c1f5c5627d8847dbb808cda86e64f2))
+- Middleware: recognize five more crawlers ([`99df932`](https://github.com/vpndetection-io/sdk-ruby/commit/99df932eb0466666aa2219ff85cceca2afaf9d1d))
+
 ## 6.4.1 - 2026-12-27
 
 ### Fixes
