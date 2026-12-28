@@ -77,6 +77,8 @@ visitor.vpn['provider_name']      # NoMethodError on a free key, where vpn is ni
 visitor.vpn&.dig('provider_name') # nil there, and "Proton VPN" on a paid plan
 ```
 
+A home or a phone moves between IPv6 addresses inside one block, so on a plan with the details of its proxies, `visitor.resproxy&.dig('match')` and `visitor.mobproxy&.dig('match')` say how the address matched. `address` means this one. `block` means another address of the same home or phone, in the last 7 days, which is a reason to ask for more rather than to refuse.
+
 `visitor.raw` is the whole answer as one hash. Save it with the review in a JSON column, because by the time the restaurant complains the address may belong to somebody else.
 
 ## One client, and no lookup before a fork

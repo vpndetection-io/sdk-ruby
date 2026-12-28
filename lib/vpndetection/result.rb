@@ -336,17 +336,22 @@ module VPNDetection
       @raw['bot']
     end
 
-    # Detail for `is_resproxy`. On a paid plan.
+    # Detail for `is_resproxy`. On a paid plan. Its `match`, where served, says how
+    # the address matched: `address` (this address itself) or `block` (IPv6 alone:
+    # another address in the same home's or phone's /64, in the last 7 days, whose
+    # days the rest of the detail then describes). A value added later comes back
+    # as served.
     def resproxy
       @raw['resproxy']
     end
 
-    # Detail for `is_dcproxy`. On a paid plan.
+    # Detail for `is_dcproxy`. On a paid plan. It never carries the `match` that
+    # {#resproxy} has.
     def dcproxy
       @raw['dcproxy']
     end
 
-    # Detail for `is_mobproxy`. On a paid plan.
+    # Detail for `is_mobproxy`, with `match` as {#resproxy} has it. On a paid plan.
     def mobproxy
       @raw['mobproxy']
     end
@@ -461,11 +466,11 @@ module VPNDetection
       @raw['user_agent']
     end
 
-    # False on every answer that carries it: a key past its organization's quota
-    # is refused with a 429 rather than answered. Nil where the answer does not
-    # carry it, as a bogon's, computed locally, does not. If an answer ever
-    # carries true, a lookup, `my_ip` or a batch entry raises `:quota_exceeded`
-    # and never returns it, so it is read from the error's {Error#result}.
+    # Deprecated: the API no longer sends it, since a key past its organization's
+    # quota is refused with a 429 rather than answered, so it reads nil. It stays
+    # until a next major version. If an answer ever carries true, a lookup, `my_ip`
+    # or a batch entry raises `:quota_exceeded` and never returns it, so it is read
+    # from the error's {Error#result}.
     def cap_reached
       @raw['cap_reached']
     end

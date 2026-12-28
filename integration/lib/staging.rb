@@ -28,9 +28,13 @@ module Staging
       required: %w[provider provider_name agents categories verified identity verified_by confidence first_seen
                    last_seen],
     },
-    'resproxy' => { required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num] },
+    'resproxy' => {
+      required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num], optional: %w[match],
+    },
     'dcproxy' => { required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num] },
-    'mobproxy' => { required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num] },
+    'mobproxy' => {
+      required: %w[provider provider_name first_seen last_seen hits hits_days_pct providers_num], optional: %w[match],
+    },
     'ispproxy' => { required: %w[provider provider_name first_seen last_seen confidence] },
     'carrier' => { required: %w[name mcc mnc country confidence] },
     'satellite' => { required: %w[provider provider_name orbit segment country asn confidence] },
