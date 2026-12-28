@@ -17,7 +17,7 @@ class ConformanceTest < Minitest::Test
   # The keys of a lookup case's `expect` that each give one member's whole value.
   EXPECT_VALUES = %w[
     vpn hosting dcproxy ispproxy pubproxy bot location asn carrier satellite ssh smtp web dns_resolver bittorrent
-    company abuse hostname
+    company abuse hostname resproxy mobproxy
   ].freeze
 
   # The members `bogonResponse` gives a whole value for.
@@ -367,6 +367,8 @@ class ConformanceTest < Minitest::Test
     'myEntitlement' => ['/api/v1/entitlement', ->(client) { client.my_entitlement }],
     'listDatabases' => ['/api/v1/database/list', ->(client) { Struct.new(:databases).new(client.database.list) }],
     'listDownloads' => ['/api/v1/database/downloads', ->(client) { Struct.new(:downloads).new(client.database.downloads) }],
+    # A lookup's path is the case's own `target`.
+    'lookup' => [nil, ->(client, target) { client.lookup(target) }],
   }.freeze
 
   def test_a_closed_vocabulary_hands_back_a_value_it_was_not_built_with
@@ -375,8 +377,10 @@ class ConformanceTest < Minitest::Test
 
     cases.each do |c|
       path, call = VOCABULARY_CALLS.fetch(c['call'])
+      path ||= "/#{CGI.escape(c['target'])}"
       Typhoeus.stub("#{BASE_URL}#{path}").and_return(json_response(200, c['answer']))
-      answer = call.call(VPNDetection::Client.new(api_key: 'k', retries: 0))
+      client = VPNDetection::Client.new(api_key: 'k', retries: 0)
+      answer = call.arity == 2 ? call.call(client, c['target']) : call.call(client)
 
       c['expect'].each do |member, value|
         assert_equal value, read_member(answer, member), "#{c['name']}: #{member}"
@@ -387,11 +391,13 @@ class ConformanceTest < Minitest::Test
 
   private
 
-  # Walks a path of wire names through a typed answer: a list's index, or the
-  # generated model's reader of that name.
+  # Walks a path of wire names through a typed answer: a list's index, a key of a
+  # lookup's detail, or the generated model's reader of that name.
   def read_member(answer, path)
     path.split('.').reduce(answer) do |value, step|
-      step.match?(/\A\d+\z/) ? value.fetch(Integer(step)) : value.public_send(step)
+      next value.fetch(Integer(step)) if step.match?(/\A\d+\z/)
+
+      value.is_a?(Hash) ? value.fetch(step) : value.public_send(step)
     end
   end
 end
