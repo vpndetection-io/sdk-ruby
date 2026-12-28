@@ -16,6 +16,24 @@ module VPNDetection
     alias_method :to_s, :inspect
   end
 
+  # The generated model printed both tokens and the API key, so a logged answer
+  # held them. `to_hash` and `to_json` still carry every member.
+  class TokenResponse
+    SECRET_MEMBERS = %i[access_token refresh_token apikey].freeze
+    private_constant :SECRET_MEMBERS
+
+    def inspect
+      members = self.class.attribute_map.keys.filter_map do |name|
+        value = public_send(name)
+        next if value.nil?
+
+        "#{name}=#{SECRET_MEMBERS.include?(name) ? '[hidden]' : value.inspect}"
+      end
+      "#<#{self.class.name} #{members.join(' ')}>"
+    end
+    alias to_s inspect
+  end
+
   # Signing a person in with OAuth, reached as `client.oauth`.
   #
   # A program on the person's own machine starts a device sign-in, shows them a

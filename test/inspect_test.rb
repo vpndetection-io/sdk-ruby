@@ -21,4 +21,16 @@ class InspectTest < Minitest::Test
     end
     assert_includes transport.inspect, 'base_url="https://api.vpndetection.io"'
   end
+
+  def test_a_token_response_prints_no_token_or_key
+    secrets = { access_token: 's3cret_access', refresh_token: 's3cret_refresh', apikey: 's3cret_key' }
+    tokens = VPNDetection::TokenResponse.new(secrets.merge(token_type: 'Bearer', expires_in: 3600, apikey_id: 'mk_1'))
+
+    [tokens.inspect, tokens.to_s, tokens.pretty_inspect, [tokens].inspect].each do |printed|
+      refute_includes printed, 's3cret'
+      assert_includes printed, 'expires_in=3600'
+      assert_includes printed, 'apikey_id="mk_1"'
+    end
+    assert_equal 's3cret_access', tokens.to_hash[:access_token], 'storing it still carries every member'
+  end
 end
