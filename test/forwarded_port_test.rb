@@ -63,7 +63,7 @@ class ForwardedPortTest < Minitest::Test
 
   def test_text_that_is_no_address_with_a_port_is_left_as_it_is
     ['45.83.91.1', '2001:4860:4860::8888', '45.83.91.1:', '45.83.91.1:123456', 'host.example:443',
-     '[45.83.91.1]:443', '45.83.91.1:443:443', "45.83.91.1:443\nx", "[#{'1:' * 200}]:443"].each do |text|
+     '[45.83.91.1]:443', '45.83.91.1:443:443', "45.83.91.1:443\nx", '[fe80::1%a log line]', "[#{'1:' * 200}]:443"].each do |text|
       assert_equal text, VPNDetection::Middleware.without_port(text), text[0, 60]
     end
   end

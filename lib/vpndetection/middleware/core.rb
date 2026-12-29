@@ -57,7 +57,7 @@ module VPNDetection
     MAX_AGENT_BYTES = 1024
 
     # `a.b.c.d:port`, `[v6]:port` or `[v6]`, as some proxies write a visitor's address.
-    WITH_PORT = /\A(?:([0-9]{1,3}(?:\.[0-9]{1,3}){3}):[0-9]{1,5}|\[([^\[\]]*:[^\[\]]*)\](?::[0-9]{1,5})?)\z/
+    WITH_PORT = /\A(?:([0-9]{1,3}(?:\.[0-9]{1,3}){3}):[0-9]{1,5}|\[([^\[\]\s]*:[^\[\]\s]*)\](?::[0-9]{1,5})?)\z/
     # Past the longest of those, a zone included, so a visitor's megabytes are never matched.
     MAX_WITH_PORT_BYTES = 128
     private_constant :WITH_PORT, :MAX_WITH_PORT_BYTES

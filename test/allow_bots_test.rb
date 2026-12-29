@@ -302,8 +302,8 @@ class AllowBotsTest < Minitest::Test
   # sent, and the lookup fails as a refused one does, open or closed as configured.
   def test_text_that_is_no_address_is_not_remembered_and_fails_as_refused
     @refuse = true
-    texts = ['z' * 8192, "#{PEER} #{'z' * 8192}", "2606:4700:4700::1111%#{'z' * 8192}", "#{PEER}:443",
-             '[2606:4700:4700::1111]']
+    texts = ['z' * 8192, "#{PEER} #{'z' * 8192}", "2606:4700:4700::1111%#{'z' * 8192}", "#{PEER}:443:443",
+             '[[2606:4700:4700::1111]]']
     [false, true].each do |fail_closed|
       subject = core(allow_bots: true, fail_closed: fail_closed)
       texts.each do |text|
