@@ -32,6 +32,9 @@ class InspectTest < Minitest::Test
       assert_includes printed, 'apikey_id="mk_1"'
     end
     assert_equal 's3cret_access', tokens.to_hash[:access_token], 'storing it still carries every member'
+    assert_stored_whole tokens
+    assert_equal %w[s3cret_access s3cret_refresh s3cret_key],
+                 JSON.parse(tokens.to_json).values_at('access_token', 'refresh_token', 'mslm:apikey')
   end
 
   def test_a_device_authorization_prints_no_device_code
@@ -44,5 +47,18 @@ class InspectTest < Minitest::Test
       assert_includes printed, 'user_code="WXYZ-1234"'
     end
     assert_equal 's3cret_device', device.to_hash[:device_code]
+    assert_stored_whole device
+    assert_equal 's3cret_device', JSON.parse(device.to_json)['device_code']
+  end
+
+  private
+
+  # What an app stores with `to_json` or `JSON.generate` reads back as every member.
+  def assert_stored_whole(answer)
+    expected = answer.to_hash.transform_keys(&:to_s)
+    [answer.to_json, JSON.generate(answer), JSON.pretty_generate(answer)].each do |stored|
+      assert_equal expected, JSON.parse(stored)
+    end
+    assert_equal [expected], JSON.parse([answer].to_json)
   end
 end

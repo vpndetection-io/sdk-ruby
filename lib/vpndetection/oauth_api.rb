@@ -18,6 +18,7 @@ module VPNDetection
 
   # The generated models printed every member, so a logged answer held its
   # tokens, API key or device code. `to_hash` and `to_json` still carry them.
+  # `to_json` is written here, since the inherited one writes `to_s`.
   { TokenResponse => %i[access_token refresh_token apikey], DeviceAuthorization => %i[device_code] }.each do |type, secrets|
     type.define_method(:inspect) do
       members = self.class.attribute_map.keys.filter_map do |name|
@@ -29,6 +30,7 @@ module VPNDetection
       "#<#{self.class.name} #{members.join(' ')}>"
     end
     type.alias_method(:to_s, :inspect)
+    type.define_method(:to_json) { |*state| to_hash.to_json(*state) }
   end
 
   # Signing a person in with OAuth, reached as `client.oauth`.
