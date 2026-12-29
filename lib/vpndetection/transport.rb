@@ -98,6 +98,16 @@ module VPNDetection
       raise URI::InvalidURIError, 'base_url is not a URL', cause: nil
     end
 
+    # A raw /, ? or # in a password ends the host early: `https://alice:123/456@host` names the
+    # host `alice` and port 123, and the API key would go there. So no `@` is taken past the host,
+    # where one written on purpose is `%40`. No word of the URL is repeated.
+    def self.refuse_login_past_host(uri)
+      return unless "#{uri.path}#{uri.query}#{uri.fragment}".include?('@')
+
+      raise ArgumentError, 'base_url must be an http or https URL with no @ after its host: percent-encode a ' \
+                           '/, ? or # in its password, and write an @ in its path as %40'
+    end
+
     # The generated Configuration applies EVERY security scheme the spec lists,
     # so a client with no key in code would send `Authorization: Bearer ` and an
     # empty `apikey` query parameter: credentials nobody gave, though the API
@@ -115,6 +125,7 @@ module VPNDetection
         unless uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
           raise ArgumentError, 'base_url must be an http or https URL, such as https://api.vpndetection.io'
         end
+        Transport.refuse_login_past_host(uri)
         self.scheme = uri.scheme
         self.host = uri.port == uri.default_port ? uri.host : "#{uri.host}:#{uri.port}"
         self.base_path = uri.path

@@ -31,6 +31,8 @@ module VPNDetection
     #   lookup raises `:quota_exceeded` until the quota resets. A paid plan
     #   answers more fields. A batch needs a key on a paid plan. It is trimmed,
     #   and a key of blanks alone is no key.
+    # @param base_url [String] the API, an http or https URL.
+    #   Percent-encode a `/`, `?` or `#` in a login's password, and an `@` in the path.
     # @param cache [Boolean] pass false to disable caching.
     # @param cache_max_size [Integer] answers held at most, from 1.
     # @param cache_ttl [Numeric] how long an answer stays fresh, in seconds, from
@@ -46,7 +48,8 @@ module VPNDetection
     #   longer in total, and every call that takes `retries:` also takes
     #   `timeout:` to override it. A dataset transfer bounds only its connect
     #   phase with it.
-    # @raise [ArgumentError] for an `api_key` with a control character in it, and
+    # @raise [ArgumentError] for an `api_key` with a control character in it, for a
+    #   `base_url` that is no http(s) URL or has an `@` after its host, and
     #   for a `cache_max_size` that is not an Integer from 1 or a `cache_ttl` that
     #   is not a finite number from 0.001, where the cache is on.
     # @raise [ArgumentError] for a `timeout`, here or on any call, that is
