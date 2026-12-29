@@ -34,4 +34,16 @@ class BaseUrlLoginTest < Minitest::Test
       assert VPNDetection::Client.new(base_url: url), url
     end
   end
+
+  def test_a_port_past_65535_is_refused_where_the_base_url_is_set
+    %w[http://127.0.0.1:65536 http://127.0.0.1:70000 https://proxy.example.test:99999999999999999999].each do |url|
+      error = assert_raises(ArgumentError, url) { VPNDetection::Client.new(base_url: url) }
+
+      assert_equal 'base_url must be an http or https URL with a port of 65535 or below', error.message
+      assert_raises(ArgumentError, url) do
+        VPNDetection::Middleware::Core.new(->(_r) {}, api_key: 'k', base_url: url)
+      end
+    end
+    assert VPNDetection::Client.new(base_url: 'http://127.0.0.1:65535')
+  end
 end

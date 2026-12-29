@@ -126,6 +126,8 @@ module VPNDetection
           raise ArgumentError, 'base_url must be an http or https URL, such as https://api.vpndetection.io'
         end
         Transport.refuse_login_past_host(uri)
+        # Taken, it failed every lookup, and a middleware then let every visitor through.
+        raise ArgumentError, 'base_url must be an http or https URL with a port of 65535 or below' if uri.port > 65_535
         self.scheme = uri.scheme
         self.host = uri.port == uri.default_port ? uri.host : "#{uri.host}:#{uri.port}"
         self.base_path = uri.path
