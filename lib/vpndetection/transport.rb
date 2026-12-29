@@ -77,6 +77,10 @@ module VPNDetection
     # set, without the key in the message, since the key is a secret.
     def self.checked_key(api_key)
       return nil if api_key.nil?
+      # `strip` and the match below raised Ruby's own encoding errors for these.
+      unless Bogon.readable?(api_key.to_s)
+        raise ArgumentError, 'api_key must be text in UTF-8 or another ASCII-compatible encoding'
+      end
 
       key = api_key.to_s.strip
       raise ArgumentError, 'api_key must not contain a control character' if key.match?(/[[:cntrl:]]/)
@@ -88,12 +92,14 @@ module VPNDetection
     # so a URL that may hold a login is refused without it, and without that error
     # as its cause.
     def self.parsed_base_url(base_url)
+      # The parser's error for these named no option and quoted the whole URL.
+      unless Bogon.readable?(base_url.to_s)
+        raise ArgumentError, 'base_url must be an http or https URL in UTF-8 or another ASCII-compatible encoding'
+      end
+
       URI.parse(base_url)
     rescue URI::InvalidURIError
-      # Read as bytes, without the NULs of a UTF-16 one: a match on a string with a
-      # byte that is no UTF-8, or on a UTF-16 one, raises an error of its own, whose
-      # cause is the parser's.
-      raise unless base_url.to_s.b.delete("\0").match?(/@|%40/n)
+      raise unless base_url.to_s.match?(/@|%40/)
 
       raise URI::InvalidURIError, 'base_url is not a URL', cause: nil
     end

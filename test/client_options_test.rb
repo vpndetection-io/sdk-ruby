@@ -88,13 +88,16 @@ class ClientOptionsTest < Minitest::Test
   # ran at the client's concurrency, though the constructor refuses it.
   # A logger prints this error and its cause, so neither repeats a base URL that may hold a login.
   def test_a_base_url_holding_a_login_is_refused_without_it
-    ['https://user:s3cretpw@bad host', 'https://user:s3cretpw%40host', 'https://user:s3cretpw@host:x',
-     "https://user:s3cretpw@host/\u00e9", "https://user:s3cretpw@h\xE9st",
-     'https://user:s3cretpw@host'.encode('UTF-16LE'), 'https://user:s3cretpw%40host'.encode('UTF-32LE')].each do |url|
-      error = assert_raises(URI::InvalidURIError, url.inspect) { VPNDetection::Client.new(base_url: url) }
+    { URI::InvalidURIError => ['https://user:s3cretpw@bad host', 'https://user:s3cretpw%40host',
+                               'https://user:s3cretpw@host:x', "https://user:s3cretpw@host/\u00e9"],
+      ArgumentError => ["https://user:s3cretpw@h\xE9st", 'https://user:s3cretpw@host'.encode('UTF-16LE'),
+                        'https://user:s3cretpw%40host'.encode('UTF-32LE')] }.each do |refusal, urls|
+      urls.each do |url|
+        error = assert_raises(refusal, url.inspect) { VPNDetection::Client.new(base_url: url) }
 
-      refute_includes error.full_message(highlight: false).b.delete("\0"), 's3cretpw', url.inspect
-      assert_nil error.cause, url.inspect
+        refute_includes error.full_message(highlight: false).b.delete("\0"), 's3cretpw', url.inspect
+        assert_nil error.cause, url.inspect
+      end
     end
     error = assert_raises(URI::InvalidURIError) { VPNDetection::Client.new(base_url: 'https://bad host') }
     assert_includes error.message, 'bad host', 'a URL with no login is still named'
