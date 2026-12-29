@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.5.1 - 2026-12-29
+
+### Fixes
+
+- Keep the tokens in the to_json of a TokenResponse and a DeviceAuthorization ([`f991e17`](https://github.com/vpndetection-io/sdk-ruby/commit/f991e17e2555b219e71c7e6068b3c6bc5b16f039))
+- Refuse an api_key or base_url in an unusable encoding with an ArgumentError ([`67c8054`](https://github.com/vpndetection-io/sdk-ruby/commit/67c8054b59731888a03624388058892b0acbb0ed))
+- Refuse a base URL whose port is past 65535 ([`67610bf`](https://github.com/vpndetection-io/sdk-ruby/commit/67610bf36bf3a40150d496bbd7d50e456444c5e5))
+- Refuse a base URL with an @ after its host ([`83fe0a4`](https://github.com/vpndetection-io/sdk-ruby/commit/83fe0a40af6eebb9956fb8ede2f8e79113504a65))
+- Middleware: read a visitor's address a proxy wrote with its port ([`a069b60`](https://github.com/vpndetection-io/sdk-ruby/commit/a069b60fb3b5b71a4849d37646cc3a0f12aa34a9))
+- Middleware: recognize three more crawlers ([`5b44398`](https://github.com/vpndetection-io/sdk-ruby/commit/5b4439899da2e1921cad8396d6d12ac6916ec56f))
+
 ## 6.5.0 - 2026-12-28
 
 ### Features
