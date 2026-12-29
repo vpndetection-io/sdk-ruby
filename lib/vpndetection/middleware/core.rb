@@ -56,6 +56,12 @@ module VPNDetection
     # sends: all the API reads of one.
     MAX_AGENT_BYTES = 1024
 
+    # `a.b.c.d:port`, `[v6]:port` or `[v6]`, as some proxies write a visitor's address.
+    WITH_PORT = /\A(?:([0-9]{1,3}(?:\.[0-9]{1,3}){3}):[0-9]{1,5}|\[([^\[\]]*:[^\[\]]*)\](?::[0-9]{1,5})?)\z/
+    # Past the longest of those, a zone included, so a visitor's megabytes are never matched.
+    MAX_WITH_PORT_BYTES = 128
+    private_constant :WITH_PORT, :MAX_WITH_PORT_BYTES
+
     # The fewest seconds between two lines of one kind that one middleware logs
     # for failed lookups: a spent quota, a refused key and a failure that passes
     # by itself each keep their own.
@@ -80,6 +86,17 @@ module VPNDetection
       cut = MAX_AGENT_BYTES
       3.times { cut -= 1 if agent.getbyte(cut) & 0xC0 == 0x80 }
       agent.byteslice(0, cut)
+    end
+
+    # `text` without the port and the brackets a proxy wrote around an address, an
+    # IPv4-mapped one then as its IPv4 address, and as it stands otherwise: a bare
+    # IPv6 address has colons of its own and is never cut.
+    # @api private
+    def self.without_port(text)
+      return text if text.bytesize > MAX_WITH_PORT_BYTES
+
+      found = WITH_PORT.match(text)
+      found ? found[1] || Bogon.unmapped(found[2]) : text
     end
 
     # Reads a request's `User-Agent` where the adapter names no reader: Rack's
@@ -175,6 +192,10 @@ module VPNDetection
 
       # Classify one request. Answers nil when `skip` claimed it.
       #
+      # The selector's address is read without a port or brackets written around
+      # it, as some proxies write one: `45.83.91.1:51234` is looked up, and
+      # handed back on `Lookup#ip`, as `45.83.91.1`.
+      #
       # A failed LOOKUP is not raised: it lands on `Lookup#error` and the
       # request is let through. What CAN raise is a misconfiguration - a
       # condition naming a member the plan does not serve, with
@@ -200,7 +221,7 @@ module VPNDetection
         # encoding such as UTF-16.
         ip = ip.encode(Encoding::UTF_8, invalid: :replace, undef: :replace) unless ip.encoding.ascii_compatible?
         ip = ip.scrub unless ip.valid_encoding?
-        ip = ip.strip
+        ip = Middleware.without_port(ip.strip)
         return unresolved if ip.empty?
 
         if Bogon.bogon?(ip)
