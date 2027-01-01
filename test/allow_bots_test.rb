@@ -82,6 +82,16 @@ class AllowBotsTest < Minitest::Test
     subject.instance_variable_get(:@agents).instance_variable_get(:@seen).to_a.map(&:first)
   end
 
+  def test_allow_bots_limits_the_utf8_it_sends
+    @verdict = 'spoofed'
+    subject = core(allow_bots: true, block_condition: { is_hosting: true })
+    ["bot#{"\xff" * 1021}".b, "bot#{"\u00E9" * 1021}".encode('ISO-8859-1')].each do |agent|
+      assert subject.evaluate(Req.new({ 'User-Agent' => agent })).blocked?
+    end
+
+    assert_equal ["bot#{"\uFFFD" * 340}", "bot#{"\u00E9" * 510}"], agents_sent
+  end
+
   def test_the_requests_own_user_agent_reaches_the_origin
     lookup = core(allow_bots: true).evaluate(crawler)
 

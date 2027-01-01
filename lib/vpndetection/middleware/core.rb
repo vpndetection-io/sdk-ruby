@@ -316,7 +316,9 @@ module VPNDetection
         agent = @user_agent_of.call(request)
         return nil unless agent.is_a?(String) && !agent.empty?
 
-        whole = agent
+        # Replacing a bad byte takes three bytes in UTF-8. Count them before
+        # cutting the header to the size a lookup can carry.
+        whole = Transport.utf8(agent)
         agent = Middleware.cut_agent(whole)
         named = Middleware.names_crawler?(agent)
         # The whole agent is read only where the cut dropped some of it.
