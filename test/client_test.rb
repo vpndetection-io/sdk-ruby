@@ -18,6 +18,21 @@ class ClientTest < Minitest::Test
     Typhoeus::Expectation.clear
   end
 
+  def test_a_bogon_answer_leaves_the_callers_strings_mutable
+    client = VPNDetection::Client.new
+    single = +'10.1.2.3'
+    batched = +'10.1.2.4'
+    answer = client.lookup(single)
+    batch = client.lookup_batch([batched])
+
+    refute_predicate single, :frozen?
+    refute_predicate batched, :frozen?
+    single.clear
+    batched.clear
+    assert_equal '10.1.2.3', answer.ip
+    assert_equal '10.1.2.4', batch.fetch('10.1.2.4').ip
+  end
+
   # railties' minitest plugin defines a bare ::Rails, with no logger, in any
   # bundle that holds railties, before or without Rails itself loading.
   def test_a_client_builds_beside_a_rails_constant_without_a_logger
