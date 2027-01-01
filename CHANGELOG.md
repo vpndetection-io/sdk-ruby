@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 5.4.2 are described by their release commits.
 
+## 6.5.2 - 2027-01-01
+
+### Fixes
+
+- Keep API keys out of Rails JSON and visitor addresses out of client logs ([`ad6249e`](https://github.com/vpndetection-io/sdk-ruby/commit/ad6249e89097fb44cceec9010ae58b66e6012551))
+- Hide the key when you print an API key response ([`9bb033b`](https://github.com/vpndetection-io/sdk-ruby/commit/9bb033b69f79aa12a33f966a2ddf1b42a54e7d61))
+- Keep crawler headers within 1,024 bytes after conversion to UTF-8 ([`8f0487b`](https://github.com/vpndetection-io/sdk-ruby/commit/8f0487ba95163a2178bafaa9b70be35de33e2816))
+- Ignore empty alternatives in a block condition and reject an empty list of conditions ([`adc2f17`](https://github.com/vpndetection-io/sdk-ruby/commit/adc2f17a2325353d30234a71a7ac9d6e887c8b65))
+- Looking up a private address leaves your string mutable ([`12e70cb`](https://github.com/vpndetection-io/sdk-ruby/commit/12e70cb3d97a72904a81d46fde4943a88b7ae862))
+- Keep the prefix on an IPAddr so a network cannot be mistaken for its first address ([`86d1b76`](https://github.com/vpndetection-io/sdk-ruby/commit/86d1b76c9ed625e545bc44f92a96aca81cdb55f9))
+- Refuse port 0 when you set the base URL ([`b0b9680`](https://github.com/vpndetection-io/sdk-ruby/commit/b0b968065098a5ce374b3b25622c62d76581e5ea))
+- Send API key expiry times with the offset and fractional seconds you set ([`0660331`](https://github.com/vpndetection-io/sdk-ruby/commit/066033104547a7f55ab43ec811734f5adb1e7a79))
+- Recognize five more crawlers when you use allow_bots ([`df09f15`](https://github.com/vpndetection-io/sdk-ruby/commit/df09f151ee47b63cad5d29c9cab300ba9fe425ff))
+
 ## 6.5.1 - 2026-12-29
 
 ### Fixes
