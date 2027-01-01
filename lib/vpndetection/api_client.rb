@@ -360,6 +360,10 @@ module VPNDetection
       else
         local_body = object_to_hash(model)
       end
+      if model.is_a?(AccountCreateApikeyRequest) && local_body[:expires].is_a?(Time)
+        expires = local_body[:expires]
+        local_body[:expires] = expires.iso8601(expires.nsec.zero? ? 0 : 9)
+      end
       local_body.to_json
     end
 

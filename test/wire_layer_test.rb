@@ -7,6 +7,19 @@ require_relative 'test_helper'
 class WireLayerTest < Minitest::Test
   LIB = File.expand_path('../lib/vpndetection', __dir__)
 
+  def test_key_expiry_is_sent_with_its_offset_and_fractional_seconds
+    times = ['2027-04-01T00:00:00Z', '2027-04-01T04:05:06.123456789+05:30']
+    client = VPNDetection::ApiClient.new
+    times.each do |instant|
+      expires = Time.iso8601(instant)
+      model = VPNDetection::AccountCreateApikeyRequest.new(name: 'ci', expires: expires)
+      body = JSON.parse(client.object_to_http_body(model))
+
+      assert_equal instant, body.fetch('expires')
+      assert_equal expires, model.expires
+    end
+  end
+
   # client.oauth is the surface for sign-in, so the generated class behind it is not shipped (6.0.0).
   def test_the_generated_authorization_class_is_not_shipped
     refute VPNDetection.const_defined?(:AuthorizationWireApi), 'AuthorizationWireApi is loaded'

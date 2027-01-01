@@ -126,8 +126,24 @@ function open_response_enums() {
     fi
 }
 
+# Plain Ruby serializes a Time in a hash with Time#to_s. The API needs
+# RFC 3339, including the offset, when the caller sets a key's expiry.
+function format_key_expiry() {
+    local client=.gen/lib/vpndetection/api_client.rb
+    if [ "$(grep -c '^      local_body\.to_json$' "$client")" != 1 ] ; then
+        echo "could not format key expiry: the generated request body changed shape" >&2
+        exit 1
+    fi
+    sed -i '/^      local_body\.to_json$/i\
+      if model.is_a?(AccountCreateApikeyRequest) && local_body[:expires].is_a?(Time)\
+        expires = local_body[:expires]\
+        local_body[:expires] = expires.iso8601(expires.nsec.zero? ? 0 : 9)\
+      end' "$client"
+}
+
 patch_rails_constant
 open_response_enums
+format_key_expiry
 # The generator turns a final newline in a description into a trailing space.
 sed -i '/^[[:blank:]]*#/s/[[:blank:]]*$//' .gen/lib/vpndetection/api/*.rb
 rm -rf lib/vpndetection/{api,models} lib/vpndetection/{api_client,api_error,api_model_base,configuration}.rb
