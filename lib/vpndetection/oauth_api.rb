@@ -19,7 +19,12 @@ module VPNDetection
   # The generated models printed every member, so a logged answer held its
   # tokens, API key or device code. `to_hash` and `to_json` still carry them.
   # `to_json` is written here, since the inherited one writes `to_s`.
-  { TokenResponse => %i[access_token refresh_token apikey], DeviceAuthorization => %i[device_code] }.each do |type, secrets|
+  {
+    TokenResponse => %i[access_token refresh_token apikey],
+    DeviceAuthorization => %i[device_code],
+    AccountCreatedApikey => %i[key],
+    AccountRevealedApikey => %i[key],
+  }.each do |type, secrets|
     type.define_method(:inspect) do
       members = self.class.attribute_map.keys.filter_map do |name|
         value = public_send(name)
@@ -30,7 +35,22 @@ module VPNDetection
       "#<#{self.class.name} #{members.join(' ')}>"
     end
     type.alias_method(:to_s, :inspect)
+  end
+
+  [TokenResponse, DeviceAuthorization].each do |type|
     type.define_method(:to_json) { |*state| to_hash.to_json(*state) }
+  end
+
+  # Preserve what an app already stores. For these two models the JSON gem
+  # writes the string form of the hash, while Active Support writes an object.
+  [AccountCreatedApikey, AccountRevealedApikey].each do |type|
+    type.define_method(:to_json) do |*state|
+      if defined?(::ActiveSupport::JSON) && !state.first.is_a?(::JSON::State)
+        super(*state)
+      else
+        to_hash.to_s.to_json(*state)
+      end
+    end
   end
 
   # Signing a person in with OAuth, reached as `client.oauth`.

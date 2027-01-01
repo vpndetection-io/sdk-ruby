@@ -10,6 +10,19 @@ require 'vpndetection/middleware'
 class InspectTest < Minitest::Test
   KEY = 'k_secret_in_inspect'
 
+  def test_printing_a_key_response_hides_its_key_but_storing_it_keeps_it
+    created = VPNDetection::AccountCreatedApikey.new(rc: 'OK', id: 'key1', key: KEY)
+    revealed = VPNDetection::AccountRevealedApikey.new(rc: 'OK', key: KEY)
+    [created, revealed].each do |answer|
+      [answer.inspect, answer.to_s, answer.pretty_inspect, [answer].inspect].each do |printed|
+        refute_includes printed, KEY
+      end
+      assert_equal KEY, answer.to_hash[:key]
+      assert_equal answer.to_hash.to_s, JSON.parse(answer.to_json)
+      assert_equal answer.to_hash.to_s, JSON.parse(JSON.generate(answer))
+    end
+  end
+
   def test_printing_a_client_or_middleware_leaves_visitors_out
     peer = '45.83.91.1'
     server = TestServer.new(delay: 0)
