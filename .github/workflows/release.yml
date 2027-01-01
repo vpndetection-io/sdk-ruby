@@ -15,7 +15,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: '3.4'
           bundler-cache: true
@@ -32,7 +32,7 @@ jobs:
           fi
       - run: bundle exec rake test
       # No floating major tag exists for this action, so it is pinned exactly.
-      - uses: rubygems/configure-rubygems-credentials@v2.1.0
+      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
       - name: Build and push
         run: |
           # `gem build -o` writes the file but will not create its parent,
