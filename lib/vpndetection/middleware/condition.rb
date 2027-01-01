@@ -72,7 +72,12 @@ module VPNDetection
       def validate!(condition)
         return if condition.nil?
 
-        wrap(condition).each do |one|
+        conditions = wrap(condition)
+        if conditions.empty?
+          raise ArgumentError, 'vpndetection: an empty block condition list constrains nothing and would block nobody'
+        end
+
+        conditions.each do |one|
           check_shape!(one, condition)
           check_values!(one, '')
           next unless constraint_count(one).zero?
@@ -213,7 +218,8 @@ module VPNDetection
         return got.any? { |element| matches_value?(want, element) } if got.is_a?(Array)
 
         case want
-        when Array then want.any? { |entry| matches_value?(entry, got) }
+        when Array
+          want.any? { |entry| constraint_count(entry).positive? && matches_value?(entry, got) }
         when Hash
           bound?(want) ? matches_bound?(want, got) : matches_object?(want, got)
         when String

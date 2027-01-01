@@ -36,6 +36,14 @@ class MiddlewareValuesTest < Minitest::Test
     blocked
   end
 
+  def test_an_explicitly_empty_condition_list_is_refused
+    error = assert_raises(ArgumentError) do
+      VPNDetection::Middleware::Core.new(->(_r) {}, api_key: 'k_values', block_condition: [])
+    end
+    assert_includes error.message, 'constrains nothing'
+    refute VPNDetection::Middleware::Core.new(->(_r) {}, api_key: 'k_values').blocking?
+  end
+
   def test_a_symbol_matches_as_its_name_without_case
     assert blocked?({ location: { country: :AT } })
     assert blocked?({ location: { country: :at } })
