@@ -46,6 +46,26 @@ NAMES="${NAMES},databaseChecksum_200_response=DatabaseChecksumsResponse"
 # `mslm_apikey_id` and `mslm_apikey`.
 PROPERTIES="mslm:apikey_id=apikey_id,mslm:apikey=apikey"
 
+# Requiring the gem loads every wire class. Keep the methods and models
+# already shipped without exposing the other account operations. OAuth
+# builds its own requests but still returns the generated models.
+OPERATIONS='lookupIp|lookupMyIp|lookupBatch|myEntitlement'
+OPERATIONS+='|listDatabases|downloadDatabase|databaseMetadata|databaseChecksum|listDownloads'
+OPERATIONS+='|accountIdentity|accountOrg|accountOrgMembers|accountListApikeys|accountCreateApikey'
+OPERATIONS+='|accountRotateApikey|accountRevokeApikey|accountRevealApikey'
+
+SELECT="apis,models=LookupResponse:BatchLookupRequest:BatchLookupResponse:BatchLookupError:VpnDetail"
+SELECT+=":ClassDetail:ProxyDetail:IspproxyDetail:PubproxyDetail:Location:Asn:UserAgentVerdict:BotDetail"
+SELECT+=":CarrierDetail:SatelliteDetail:SshDetail:SmtpDetail:WebDetail:DnsResolverDetail:BitTorrentDetail"
+SELECT+=":Company:AbuseContact:LookupError:Error:Standing:DatabaseFormat:DatabaseFormatSize:Database"
+SELECT+=":DatabaseVersion:Download:DbChecksums:DatabaseMetadataColumn:DatabaseMetadata:DatabaseList"
+SELECT+=":DownloadList:DatabaseChecksumsResponse:Entitlement:EntitlementApikey:EntitlementPlan"
+SELECT+=":EntitlementUsage:EntitlementError:AccountRc:Identity:AccountCredential:AccountUser:AccountOrgRef"
+SELECT+=":AccountOrgWrap:AccountOrg:AccountOrgMembers:AccountOrgMember:ApikeyList:ApikeyDetail"
+SELECT+=":AccountCreateApikeyRequest:AccountCreatedApikey:AccountRevealedApikey:OauthMetadata"
+SELECT+=":DeviceAuthorization:TokenResponse:ClientRegistration:ClientRegistrationRequest:OauthError"
+SELECT+=",supportingFiles,apiTests=false,modelTests=false,apiDocs=false,modelDocs=false"
+
 rm -rf .gen
 mkdir -p .gen
 
@@ -60,6 +80,8 @@ docker run --rm \
     --api-name-suffix WireApi \
     --inline-schema-name-mappings "$NAMES" \
     --name-mappings "$PROPERTIES" \
+    --openapi-normalizer "FILTER=operationId:$OPERATIONS" \
+    --global-property "$SELECT" \
     --additional-properties="$PROPS" \
     >/dev/null
 
@@ -85,17 +107,6 @@ function patch_rails_constant() {
     fi
 }
 
-# The generated Authorization class is not shipped: nothing calls it, client.oauth is the surface,
-# and it was public by accident. The OAuth models its accessor returns stay.
-function drop_authorization_api() {
-    local api=".gen/lib/vpndetection/api/authorization_wire_api.rb"
-    if [ ! -f "$api" ] ; then
-        echo "could not drop ${api}: the generator no longer emits it there" >&2
-        exit 1
-    fi
-    rm "$api"
-}
-
 # A value the API adds to a closed vocabulary in an ANSWER (a tier, a standing,
 # a license type, a format, an outcome) comes back as served. The generated
 # readers refuse one: a named enum's build_from_hash raises, and an inline
@@ -116,8 +127,9 @@ function open_response_enums() {
 }
 
 patch_rails_constant
-drop_authorization_api
 open_response_enums
+# The generator turns a final newline in a description into a trailing space.
+sed -i '/^[[:blank:]]*#/s/[[:blank:]]*$//' .gen/lib/vpndetection/api/*.rb
 rm -rf lib/vpndetection/{api,models} lib/vpndetection/{api_client,api_error,api_model_base,configuration}.rb
 cp -R .gen/lib/vpndetection/api lib/vpndetection/api
 cp -R .gen/lib/vpndetection/models lib/vpndetection/models

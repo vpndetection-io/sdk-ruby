@@ -358,8 +358,8 @@ module VPNDetection
 
     # Detail for `is_ispproxy`: provider, provider_name, first_seen, last_seen
     # and confidence, how sure we are that the address is an ISP proxy: `high`
-    # where we're sure, `medium` where it likely is, and `low` where it may be, on
-    # evidence too weak to block it on alone. provider is an empty string where
+    # where we're sure, `medium` where it likely is, and `low` where we're
+    # less sure than that. provider is an empty string where
     # the address is unattributed, and names the likely network below `high`
     # confidence. On a paid plan.
     def ispproxy
