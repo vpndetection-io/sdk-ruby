@@ -13,6 +13,7 @@ module VPNDetection
     # including the IPv6 equivalents and the 6to4 and Teredo ranges that wrap
     # them. An IPv6 address is judged without its zone (`fe80::1%eth0`).
     def bogon?(ip)
+      ip = text_of(ip) if ip.is_a?(IPAddr)
       return false unless readable?(ip.to_s)
 
       addr = parse(unzoned(ip.to_s))
@@ -47,6 +48,7 @@ module VPNDetection
     #
     # @api private
     def carried(ip)
+      ip = text_of(ip) if ip.is_a?(IPAddr)
       return ip unless readable?(ip.to_s)
       return ip if ip.to_s.include?('%') && bogon?(ip)
 
@@ -154,6 +156,12 @@ module VPNDetection
       nil
     end
 
-    private_class_method :v4, :v6, :parse
+    # IPAddr#to_s drops the prefix. A network would look like its first address.
+    def text_of(addr)
+      full = addr.ipv4? ? 32 : 128
+      addr.prefix == full ? addr.to_s : "#{addr}/#{addr.prefix}"
+    end
+
+    private_class_method :v4, :v6, :parse, :text_of
   end
 end
