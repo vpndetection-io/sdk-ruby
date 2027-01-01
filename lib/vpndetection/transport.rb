@@ -124,6 +124,12 @@ module VPNDetection
         "#<#{self.class.name} base_url=#{base_url.inspect}>"
       end
 
+      # A caller can ask Active Support for just the access token with :only.
+      # @api private
+      def as_json(_options = nil)
+        { 'base_url' => base_url }
+      end
+
       def initialize(api_key: nil, base_url: DEFAULT_BASE_URL, timeout: DEFAULT_TIMEOUT)
         super()
         uri = Transport.parsed_base_url(base_url)
@@ -165,6 +171,12 @@ module VPNDetection
     # core each hold one of these, and printing any of them printed the API key.
     def inspect
       "#<#{self.class.name} base_url=#{@config.base_url.inspect}>"
+    end
+
+    # Keep request headers out of JSON too.
+    # @api private
+    def as_json(_options = nil)
+      { 'base_url' => @config.base_url }
     end
 
     # `follow_location = opts[:follow_location] || true` in the generated client

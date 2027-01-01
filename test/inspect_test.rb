@@ -10,6 +10,25 @@ require 'vpndetection/middleware'
 class InspectTest < Minitest::Test
   KEY = 'k_secret_in_inspect'
 
+  def test_printing_a_client_or_middleware_leaves_visitors_out
+    peer = '45.83.91.1'
+    server = TestServer.new(delay: 0)
+    client = VPNDetection::Client.new(api_key: KEY, base_url: server.base_url)
+    core = VPNDetection::Middleware::Core.new(->(_r) { peer }, ->(_r) { 'Googlebot/2.1' },
+                                             client: client, allow_bots: true)
+    assert core.evaluate(Object.new).result
+    refute_empty server.paths
+
+    [client, core].each do |held|
+      [held.inspect, held.pretty_inspect].each do |printed|
+        refute_includes printed, peer
+        refute_includes printed, 'Googlebot'
+      end
+    end
+  ensure
+    server&.stop
+  end
+
   def test_no_object_holding_the_key_prints_it
     client = VPNDetection::Client.new(api_key: KEY)
     core = VPNDetection::Middleware::Core.new(->(_r) {}, api_key: KEY)

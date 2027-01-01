@@ -79,6 +79,17 @@ module VPNDetection
       @oauth = OauthApi.new(@transport, retries: retries)
     end
 
+    # The cache and requests in flight can identify a visitor.
+    def inspect
+      "#<#{self.class.name} base_url=#{as_json['base_url'].inspect}>"
+    end
+
+    # Active Support walks instance variables independently of inspect.
+    # @api private
+    def as_json(_options = nil)
+      @transport.is_a?(Transport) ? @transport.as_json : {}
+    end
+
     # Whether an address is private, loopback, link-local, documentation,
     # multicast or otherwise not routable, including the IPv6 equivalents and
     # the 6to4 and Teredo ranges.
