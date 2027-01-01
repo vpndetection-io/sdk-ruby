@@ -13,6 +13,13 @@ class BaseUrlLoginTest < Minitest::Test
     'https://proxy.example.test/#@edge', 'https://alice:123/456/@localhost',
   ]
 
+  def test_port_zero_is_refused_where_the_base_url_is_set
+    url = 'http://127.0.0.1:0'
+    assert_raises(ArgumentError) { VPNDetection::Client.new(base_url: url) }
+    assert_raises(ArgumentError) { VPNDetection::Middleware::Core.new(->(_r) {}, api_key: 'k', base_url: url) }
+    assert VPNDetection::Client.new(base_url: 'http://127.0.0.1:1')
+  end
+
   def test_corpus_an_at_past_the_host_is_refused_without_a_word_of_the_url
     PAST_HOST.each do |url|
       refused = [
